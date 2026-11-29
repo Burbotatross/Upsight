@@ -1,16 +1,652 @@
-import React,{useEffect,useState} from 'react';import {createRoot} from 'react-dom/client';import './style.css';
-type Profile={budget:number;styles:string[];categories:string[];size:string;shoeSize:string;blockedBrands:string[];preferredBrands:string[];watch:string;plan:'Free'|'Premium'};
-type Product={id:string;title:string;brand:string;category:string;style:string;color:string;condition:string;price:number;source:string;updatedAt:string;evidence:string;sizes:string[]|null;explanation?:string;sizeStatus?:string};
-type Feedback=Record<string,'like'|'hide'|'own'>;
-const initial:Profile={budget:120,styles:[],categories:[],size:'',shoeSize:'',blockedBrands:[],preferredBrands:[],watch:'',plan:'Free'};
-const cats=['Jackets','Tops','Bottoms','Footwear','Accessories','Knitwear'];const styles=['minimal','streetwear','classic','outdoor'];
-function stored<T,>(key:string,fallback:T):T{try{return JSON.parse(localStorage.getItem(key)||'null')??fallback}catch{return fallback}}
-function useStored<T,>(key:string,fallback:T){const [value,set]=useState<T>(()=>stored(key,fallback));useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{}},[key,value]);return [value,set] as const}
-function Art({p}:{p:Product}){const color:Record<string,string>={Black:'#333a39',Stone:'#a69e8c',Olive:'#66745b',Navy:'#394b62',Cream:'#d4c7aa',Rust:'#9b654e'};const fill=color[p.color]||'#888';return <svg className="product-art" viewBox="0 0 240 170" role="img" aria-label={`Illustration of ${p.title}`}><rect width="240" height="170" fill="#eeeae3"/><ellipse cx="120" cy="151" rx="65" ry="7" fill="#dcd7ce"/>{p.category==='Footwear'?<><path d="M36 112 Q78 100 89 65 L116 76 L143 108 Q180 115 197 126 L194 140 H44 Q31 137 36 112Z" fill={fill}/><path d="M36 133 H196 L194 144 H42Z" fill="#f9f5e9"/><path d="M97 85 L126 101 M92 95 L119 109" stroke="#e5e0d6" strokeWidth="4"/></>:p.category==='Accessories'?<><path d="M85 65 V47 Q120 11 155 47 V65" stroke={fill} strokeWidth="8" fill="none"/><path d="M67 63 H173 L185 145 H55Z" fill={fill}/><path d="M76 78 H164" stroke="#fff" opacity=".3"/></>:p.category==='Bottoms'?<path d="M78 25 H162 L175 145 H128 L120 76 L111 145 H65Z" fill={fill}/>:<><path d="M83 32 L105 23 H135 L157 32 L198 75 L173 98 L159 78 V145 H81 V78 L67 98 L42 75Z" fill={fill}/><path d="M105 23 Q120 51 135 23" fill="none" stroke="#e8e3d8" strokeWidth="3"/>{p.category==='Jackets'&&<path d="M120 44 V145 M91 95 H109 M131 95 H149" stroke="#eee" opacity=".7" strokeWidth="2"/>}</>}</svg>}
-function App(){const [profile,setProfile]=useStored('ds-profile-v1',initial);const [feedback,setFeedback]=useStored<Feedback>('ds-feedback-v1',{});const [saved,setSaved]=useStored<string[]>('ds-saved-v1',[]);const [page,setPage]=useState('Discover');const [catalog,setCatalog]=useState<Product[]>([]);const [items,setItems]=useState<Product[]>([]);const [limit,setLimit]=useState(5);const [error,setError]=useState('');const [loading,setLoading]=useState(true);const [search,setSearch]=useState('');const [category,setCategory]=useState('All');const [condition,setCondition]=useState('All');const [draft,setDraft]=useState(profile);const [history,setHistory]=useState<Feedback[]>([]);
-useEffect(()=>{fetch('/api/catalog').then(r=>{if(!r.ok)throw Error();return r.json()}).then(setCatalog).catch(()=>setError('Catalog unavailable. Refresh to retry.'))},[]);
-useEffect(()=>{const controller=new AbortController();setLoading(true);setError('');fetch('/api/recommendations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({profile,feedback}),signal:controller.signal}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>{setItems(d.items);setLimit(d.limit);setLoading(false)}).catch(e=>{if(e.name!=='AbortError'){setError('Recommendations unavailable. Refresh to retry.');setLoading(false)}});return()=>controller.abort()},[profile,feedback]);
-const choose=(p:string)=>{if(p==='My preferences')setDraft(profile);setSearch('');setCategory('All');setCondition('All');setPage(p)};const toggle=(key:'styles'|'categories',v:string)=>setDraft(d=>({...d,[key]:d[key].includes(v)?d[key].filter(x=>x!==v):[...d[key],v]}));const respond=(id:string,v:Feedback[string])=>{setHistory(h=>[...h,feedback]);setFeedback(f=>({...f,[id]:v}))};
-const shown=(page==='Saved deals'?catalog.filter(p=>saved.includes(p.id)):page==='Browse catalog'?catalog:items).filter(p=>(category==='All'||p.category===category)&&(condition==='All'||p.condition===condition)&&`${p.title} ${p.brand} ${p.style}`.toLowerCase().includes(search.toLowerCase()));
-return <div className="layout"><aside><div className="logo"><img src="/upsight-logo.png" alt=""/><span>Upsight</span></div><div className="side-caption">YOUR DAILY CATCH</div><nav>{['Discover','Browse catalog','Saved deals','My preferences'].map((p,i)=><button key={p} className={page===p?'nav active':'nav'} onClick={()=>choose(p)}><span aria-hidden="true">{['✧','▦','♡','⚙'][i]}</span>{p}{p==='Saved deals'&&saved.length>0&&<small>{saved.length}</small>}</button>)}</nav><div className="side-bottom"><strong>{profile.plan} demo plan</strong><p>{profile.plan==='Free'?5:25} recommendations per preview</p><button onClick={()=>setProfile(p=>({...p,plan:p.plan==='Free'?'Premium':'Free'}))}>Switch demo plan</button><small>No payment required</small></div></aside><main><header><span>THE DAILY EDIT / {page.toUpperCase()}</span><span className="pill">Prototype · CAD</span></header>{page==='My preferences'?<><h1>Make it yours.</h1><p className="subtitle">Tell us what you like. Your choices affect the recommendation preview.</p><form className="preferences" onSubmit={e=>{e.preventDefault();setProfile({...draft,blockedBrands:draft.blockedBrands.map(s=>s.trim()).filter(Boolean),preferredBrands:draft.preferredBrands.map(s=>s.trim()).filter(Boolean)});setPage('Discover')}}><label>Maximum item budget (CAD)<input type="number" min="0" max="100000" required value={draft.budget} onChange={e=>setDraft({...draft,budget:Number(e.target.value)})}/></label><fieldset><legend>Preferred styles</legend><div className="chips">{styles.map(s=><button type="button" key={s} aria-pressed={draft.styles.includes(s)} className={draft.styles.includes(s)?'selected':''} onClick={()=>toggle('styles',s)}>{s}</button>)}</div></fieldset><fieldset><legend>Preferred categories</legend><div className="chips">{cats.map(c=><button type="button" key={c} aria-pressed={draft.categories.includes(c)} className={draft.categories.includes(c)?'selected':''} onClick={()=>toggle('categories',c)}>{c}</button>)}</div></fieldset><div className="form-row"><label>Clothing size<select value={draft.size} onChange={e=>setDraft({...draft,size:e.target.value})}>{['','XS','S','M','L','XL'].map(s=><option key={s} value={s}>{s||'Not specified'}</option>)}</select></label><label>Shoe size (sample US sizing)<select value={draft.shoeSize} onChange={e=>setDraft({...draft,shoeSize:e.target.value})}>{['','6','7','8','9','10','11','12'].map(s=><option key={s} value={s}>{s||'Not specified'}</option>)}</select></label></div><label>Watch phrase (e.g. black sneakers)<input value={draft.watch} maxLength={100} onChange={e=>setDraft({...draft,watch:e.target.value})}/></label><label>Excluded brands (comma separated)<input value={draft.blockedBrands.join(',')} onChange={e=>setDraft({...draft,blockedBrands:e.target.value.split(',')})}/></label><label>Preferred brands (comma separated)<input value={draft.preferredBrands.join(',')} onChange={e=>setDraft({...draft,preferredBrands:e.target.value.split(',')})}/></label><button className="primary" type="submit">Save preferences</button></form></>:<><h1>{page==='Discover'?'Discover your next find.':page==='Saved deals'?'Your saved finds.':'Explore the sample catalog.'}</h1><p className="subtitle">{page==='Discover'?'A considered selection of new and secondhand fashion, matched to your preferences.':'Explore fictional products for testing your shopping experience.'}</p><div className="notice"><strong>Demo catalog — not live offers.</strong> Prices, brands, availability and illustrations are fictional. Recommendations refresh immediately for testing; no daily scheduler or AI service is connected.</div>{page==='Discover'&&<div className="summary"><div><strong>{loading?'…':items.length} / {limit}</strong><small>Qualifying recommendations</small></div><div><strong>CAD {profile.budget}</strong><small>Your item budget</small></div><button className="primary" onClick={()=>choose('My preferences')}>Edit preferences</button></div>}<div className="filters"><input aria-label="Search products" placeholder="Search products or styles…" value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Category" value={category} onChange={e=>setCategory(e.target.value)}>{['All',...cats].map(c=><option key={c}>{c}</option>)}</select><div className="chips">{['All','New','Secondhand'].map(c=><button key={c} aria-pressed={condition===c} className={condition===c?'selected':''} onClick={()=>setCondition(c)}>{c}</button>)}</div></div>{history.length>0&&<button className="undo" onClick={()=>{setFeedback(history[history.length-1]);setHistory(h=>h.slice(0,-1))}}>↶ Undo last feedback</button>}{error&&<p role="alert">{error}</p>}{page==='Discover'&&loading?<p role="status">Updating recommendations…</p>:shown.length===0?<div className="empty">No matching products. Try adjusting your preferences or filters.</div>:<section className="products" aria-label="Products">{shown.map(p=><article key={p.id}><div className="image-wrap"><Art p={p}/><span className="condition">{p.condition}</span><button className="heart" aria-label={saved.includes(p.id)?`Unsave ${p.title}`:`Save ${p.title}`} aria-pressed={saved.includes(p.id)} onClick={()=>setSaved(s=>s.includes(p.id)?s.filter(x=>x!==p.id):[...s,p.id])}>{saved.includes(p.id)?'♥':'♡'}</button></div><div className="product-content"><small>{p.brand} · {p.style}</small><h2>{p.title}</h2><strong className="price">CAD {p.price.toFixed(2)}</strong><p className="evidence">No verifiable price comparison</p>{p.explanation&&<p className="match">{p.explanation}</p>}<p className="meta">{p.sizeStatus||'Sample sizes: '+(p.sizes?.join(', ')||'Unknown')}<br/>{p.source} · fixture {p.updatedAt.slice(0,10)}</p><div className="actions"><button onClick={()=>respond(p.id,'like')}>Interested</button><button onClick={()=>respond(p.id,'hide')}>Not my style</button><button onClick={()=>respond(p.id,'own')}>Already own</button></div></div></article>)}</section>}</>}</main></div>}
-createRoot(document.getElementById('root')!).render(<App/>);
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { ClerkProvider, SignIn, SignUp, useClerk, useUser } from "@clerk/react";
+import { publishableKeyFromHost } from "@clerk/react/internal";
+import { shadcn } from "@clerk/themes";
+import { Redirect, Route, Router as WouterRouter, Switch, useLocation } from "wouter";
+import { api } from "./api";
+import ProductArt from "./ProductArt";
+import type { Account, FeedbackValue, LocationOption, Product, Profile } from "./types";
+import { initialProfile } from "./types";
+import "./style.css";
+
+const clerkPubKey = publishableKeyFromHost(
+  window.location.hostname,
+  import.meta.env.VITE_CLERK_PUBLISHABLE_KEY,
+);
+const clerkProxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
+const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function stripBase(path: string): string {
+  return basePath && path.startsWith(basePath) ? path.slice(basePath.length) || "/" : path;
+}
+
+if (!clerkPubKey) throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY in .env file");
+
+const clerkAppearance = {
+  theme: shadcn,
+  options: {
+    logoPlacement: "inside" as const,
+    logoLinkUrl: basePath || "/",
+    logoImageUrl: `${window.location.origin}${basePath}/logo.svg`,
+  },
+  variables: {
+    colorPrimary: "#18382e",
+    colorForeground: "#283b32",
+    colorMutedForeground: "#65756b",
+    colorDanger: "#a14e3f",
+    colorBackground: "#fffefa",
+    colorInput: "#fffefa",
+    colorInputForeground: "#283b32",
+    colorNeutral: "#283b32",
+    fontFamily: "Inter, system-ui, sans-serif",
+    borderRadius: "0.65rem",
+  },
+  elements: {
+    rootBox: { width: "100%", minWidth: 0, display: "flex", justifyContent: "center" },
+    cardBox: { background: "#fffefa", borderRadius: "18px", width: "440px", minWidth: 0, maxWidth: "100%", overflow: "hidden", boxShadow: "0 18px 54px rgba(24,56,46,.11)", border: "1px solid #dfe5db" },
+    card: { boxShadow: "none", border: "0", background: "transparent", width: "100%", minWidth: 0, padding: "24px" },
+    footer: { boxShadow: "none", border: "0", background: "transparent" },
+    headerTitle: { color: "#283b32", fontFamily: "Georgia, serif", fontWeight: 500, fontSize: "27px" },
+    headerSubtitle: { color: "#65756b" },
+    socialButtonsBlockButtonText: { color: "#283b32", fontWeight: 600 },
+    formFieldLabel: { color: "#283b32", fontWeight: 600 },
+    footerActionLink: { color: "#315b41", fontWeight: 700 },
+    footerActionText: { color: "#65756b" },
+    dividerText: { color: "#65756b" },
+    identityPreviewEditButton: { color: "#315b41" },
+    formFieldSuccessText: { color: "#315b41" },
+    alertText: { color: "#8d4235" },
+    logoBox: { marginBottom: "8px" },
+    logoImage: { maxHeight: "44px" },
+    socialButtonsBlockButton: { border: "1px solid #dfe5db", background: "#fffefa", borderRadius: "8px" },
+    formButtonPrimary: { background: "#18382e", color: "#ffffff", borderRadius: "8px", boxShadow: "none" },
+    formFieldInput: { background: "#fffefa", color: "#283b32", border: "1px solid #cbd1c8", borderRadius: "8px" },
+    footerAction: { color: "#65756b" },
+    dividerLine: { background: "#dfe5db" },
+    alert: { background: "#fff0eb", border: "1px solid #e5c2b7", borderRadius: "8px" },
+    otpCodeFieldInput: { background: "#fffefa", color: "#283b32", borderColor: "#cbd1c8" },
+    formFieldRow: { marginTop: "12px" },
+    main: { padding: "24px" },
+  },
+};
+
+const categories = ["Jackets", "Tops", "Bottoms", "Footwear", "Accessories", "Knitwear"];
+const styles = ["minimal", "streetwear", "classic", "outdoor"];
+const colors = ["Black", "White", "Cream", "Navy", "Olive", "Rust", "Blue", "Grey"];
+const provinceOptions = ["Alberta", "British Columbia", "Manitoba", "New Brunswick", "Newfoundland and Labrador", "Nova Scotia", "Ontario", "Prince Edward Island", "Quebec", "Saskatchewan", "Northwest Territories", "Nunavut", "Yukon"];
+const conditions = ["Like new", "Good", "Fair"] as const;
+const sources = [{ value: "new", label: "New retail" }, { value: "secondhand", label: "Secondhand" }];
+const fulfillmentOptions = [{ value: "local-pickup", label: "Local pickup" }, { value: "in-store", label: "In store" }, { value: "delivery", label: "Delivery" }];
+
+function normalizeProfile(profile: Profile): Profile {
+  const clean = (items: string[]) => items.map(item => item.trim()).filter(Boolean);
+  return {
+    ...profile,
+    blockedBrands: clean(profile.blockedBrands),
+    preferredBrands: clean(profile.preferredBrands),
+    watchlist: clean(profile.watchlist),
+  };
+}
+
+function Brand({ dark = false }: { dark?: boolean }) {
+  return <a className="logo" href={basePath || "/"} aria-label="Upsight home">
+    <img src={`${basePath}/upsight-logo.png`} alt="" />
+    <span style={dark ? { color: "#18382e" } : undefined}>Upsight</span>
+  </a>;
+}
+
+function Icon({ name }: { name: "spark" | "grid" | "heart" | "person" }) {
+  const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true as const };
+  if (name === "spark") return <svg {...common}><path d="m12 2 1.6 7.1L20 12l-6.4 2.9L12 22l-1.6-7.1L4 12l6.4-2.9L12 2Z" /></svg>;
+  if (name === "grid") return <svg {...common}><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg>;
+  if (name === "heart") return <svg {...common}><path d="M20.8 8.8c0 5.2-8.8 11-8.8 11s-8.8-5.8-8.8-11a4.7 4.7 0 0 1 8.8-2.1 4.7 4.7 0 0 1 8.8 2.1Z" /></svg>;
+  return <svg {...common}><circle cx="12" cy="8" r="4" /><path d="M4 21c.7-4 3.4-6 8-6s7.3 2 8 6" /></svg>;
+}
+
+function LoadingPage({ message = "Getting your daily catch ready." }: { message?: string }) {
+  return <div className="loading-shell" role="status" aria-live="polite"><div><div className="skeleton" /><p>{message}</p></div></div>;
+}
+
+function errorStatus(error: unknown): number | undefined {
+  return error && typeof error === "object" && "status" in error ? Number((error as { status: unknown }).status) : undefined;
+}
+
+function Landing() {
+  const { isLoaded, isSignedIn } = useUser();
+  const [, setLocation] = useLocation();
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (!isLoaded || !isSignedIn) return;
+    setChecking(true);
+    api.me().then(account => {
+      if (active) setLocation(account.onboardingComplete ? "/dashboard" : "/onboarding", { replace: true });
+    }).catch(reason => {
+      if (active) {
+        setChecking(false);
+        setError(reason instanceof Error ? reason.message : "We couldn’t load your account.");
+      }
+    });
+    return () => { active = false; };
+  }, [isLoaded, isSignedIn, setLocation]);
+  if (!isLoaded || (isSignedIn && checking)) return <LoadingPage message="One moment while we find your place." />;
+  if (isSignedIn && error) return <div className="loading-shell"><div><p className="error-box" role="alert">{error}</p><button className="primary" onClick={() => window.location.reload()}>Try again</button></div></div>;
+  return <div className="landing">
+    <div className="landing-nav">
+      <Brand dark />
+      <div className="landing-links"><a className="text-link" href={`${basePath}/sign-in`}>Sign in</a><a className="primary" href={`${basePath}/sign-up`}>Create your account</a></div>
+    </div>
+    <section className="hero">
+      <div className="hero-copy">
+        <span className="eyebrow">A little more you. A little less scrolling.</span>
+        <h1>YOUR DAILY<br /><em>CATCH.</em></h1>
+        <p>A personal fashion discovery space for finding pieces that fit your taste, your budget, and the way you like to shop — new or secondhand, all in one considered edit.</p>
+        <div className="hero-actions"><a className="primary" href={`${basePath}/sign-up`}>Find your daily catch</a><a className="text-link" href={`${basePath}/sign-in`}>Already have an account?</a></div>
+      </div>
+      <div className="hero-art" aria-label="Illustrated fashion discovery preview">
+        <div className="look-card">
+          <svg viewBox="0 0 260 280" role="img" aria-label="Illustration of a curated outfit"><rect width="260" height="280" fill="#d9dfd4" /><circle cx="208" cy="55" r="28" fill="#c4d0c1" /><path d="M73 78 106 61h48l33 17 36 54-28 22-19-30v105H83V124l-19 30-28-22Z" fill="#536b5a" /><path d="m106 61 24 34 24-34M130 96v138" fill="none" stroke="#e5e7dc" strokeWidth="4" /><path d="M94 175h26M141 175h26" stroke="#e5e7dc" strokeWidth="3" /></svg>
+          <div className="look-card-caption"><span>THE DAILY EDIT</span><span>01 / 05</span></div>
+        </div>
+      </div>
+    </section>
+    <section className="landing-band"><h2>Good finds, found your way.</h2><p>Upsight brings together a synthetic preview of fashion discovery today, built around the things you actually care about: fit, style, spending comfort, where you shop, and what you want to leave behind. Set your preferences once; adjust them whenever your taste shifts.</p></section>
+    <section className="landing-bottom"><h2>A thoughtful edit starts with what matters to you.</h2><a className="primary" href={`${basePath}/sign-up`}>Start with your profile</a></section>
+    <footer className="landing-footer"><span>UPSiGHT / YOUR DAILY CATCH</span><span>Canadian fashion discovery · CAD</span></footer>
+  </div>;
+}
+
+function AuthFrame({ kind }: { kind: "sign-in" | "sign-up" }) {
+  return <div className="auth-shell">
+    <aside className="auth-aside"><Brand /><div className="auth-aside-copy"><small>YOUR DAILY CATCH</small><h1>{kind === "sign-in" ? "A familiar place to find something new." : "Make room for a better kind of find."}</h1><p>Your Upsight account keeps your style profile, saved finds and shopping preferences together — ready whenever you are.</p></div><small>CANADIAN FASHION DISCOVERY / CAD</small></aside>
+    <div className="auth-main"><div style={{ width: "100%", maxWidth: 460 }}>
+      {kind === "sign-in" ? <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /> : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />}
+      <p className="auth-footnote">Your account and shopping profile are private to you.</p>
+    </div></div>
+  </div>;
+}
+
+function LocationPicker({ profile, onChange, error, onError }: { profile: Profile; onChange: (next: Profile) => void; error: string; onError: (value: string) => void }) {
+  const [query, setQuery] = useState(profile.city && profile.province ? `${profile.city}, ${profile.province}` : "");
+  const [options, setOptions] = useState<LocationOption[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [permissionNote, setPermissionNote] = useState("");
+  useEffect(() => {
+    let active = true;
+    const search = query.trim();
+    if (profile.locationId) { setOptions([]); return; }
+    if (search.length < 2) { setOptions([]); return; }
+    const timer = window.setTimeout(() => {
+      setSearching(true);
+      api.locations(search).then(result => { if (active) setOptions(result.locations); })
+        .catch(reason => { if (active) onError(reason instanceof Error ? reason.message : "Location search is temporarily unavailable."); })
+        .finally(() => { if (active) setSearching(false); });
+    }, 300);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [query, profile.locationId, onError]);
+
+  const selectLocation = (location: LocationOption) => {
+    onChange({ ...profile, country: "Canada", city: location.city, province: location.province, locationId: location.id, latitude: location.latitude, longitude: location.longitude });
+    setQuery(location.label);
+    setOptions([]);
+    onError("");
+  };
+  const updateManual = (key: "city" | "province" | "postalCode", value: string) => {
+    onChange({ ...profile, [key]: value, ...(key === "city" || key === "province" ? { locationId: "", latitude: null, longitude: null } : {}) });
+    if (key === "city") setQuery(value);
+  };
+  const detectNearby = () => {
+    onError("");
+    setPermissionNote("");
+    if (!navigator.geolocation) { setPermissionNote("Location detection is not available in this browser. You can choose a city manually."); return; }
+    setNearbyLoading(true);
+    navigator.geolocation.getCurrentPosition(position => {
+      api.nearby(position.coords.latitude, position.coords.longitude).then(result => {
+        if (!result.locations.length) setPermissionNote("No validated nearby location was returned. Choose your city manually.");
+        setOptions(result.locations);
+      }).catch(reason => onError(reason instanceof Error ? reason.message : "Nearby locations are temporarily unavailable."))
+        .finally(() => setNearbyLoading(false));
+    }, reason => {
+      setNearbyLoading(false);
+      setPermissionNote(reason.code === reason.PERMISSION_DENIED ? "Location access was declined. You can choose your city manually." : "We couldn’t detect your location. You can choose your city manually.");
+    }, { enableHighAccuracy: false, timeout: 12000 });
+  };
+  return <div className="preferences" style={{ padding: 0, border: 0, boxShadow: "none" }}>
+    <div className="form-row">
+      <label>Country<select value="Canada" disabled><option>Canada</option></select></label>
+      <label>Province / territory<select value={profile.province} onChange={e => updateManual("province", e.target.value)}><option value="">Choose province</option>{provinceOptions.map(value => <option key={value}>{value}</option>)}</select></label>
+    </div>
+    <label>City<input autoComplete="address-level2" value={profile.city} onChange={e => updateManual("city", e.target.value)} onFocus={() => { if (!profile.locationId) setQuery(profile.city); }} placeholder="Start typing a Canadian city" aria-describedby="location-help" /></label>
+    <p id="location-help" style={{ fontSize: 12, color: "#65756b", margin: "-4px 0 0" }}>Choose a validated result so local discovery uses a real location. No street address needed.</p>
+    {searching && <p role="status" className="success-note">Searching Canadian locations…</p>}
+    {options.length > 0 && <div role="listbox" aria-label="Location results" style={{ display: "grid", gap: 6 }}>
+      {options.map(location => <button key={location.id} type="button" className="secondary" role="option" aria-selected={profile.locationId === location.id} onClick={() => selectLocation(location)} style={{ textAlign: "left" }}>{location.label}</button>)}
+    </div>}
+    {!searching && query.trim().length >= 2 && options.length === 0 && !profile.locationId && !error && <p className="success-note" role="status">No validated locations found. Try another spelling or choose your current area.</p>}
+    {profile.locationId && <p className="success-note" role="status">Verified location selected · {profile.city}, {profile.province}</p>}
+    <div className="form-row">
+      <label>Postal code <span style={{ fontWeight: 400, color: "#65756b" }}>optional</span><input autoComplete="postal-code" value={profile.postalCode} maxLength={12} onChange={e => updateManual("postalCode", e.target.value)} placeholder="e.g. M5V 2T6" /></label>
+      <label>Local search radius<select value={profile.radius} onChange={e => onChange({ ...profile, radius: Number(e.target.value) as Profile["radius"] })}>{[5, 10, 25, 50, 100].map(radius => <option key={radius} value={radius}>{radius} km</option>)}</select></label>
+    </div>
+    <div><button type="button" className="secondary" onClick={detectNearby} disabled={nearbyLoading}>{nearbyLoading ? "Finding validated locations…" : "Use my current area"}</button><p style={{ fontSize: 12, color: "#65756b", lineHeight: 1.5 }}>Only asks for browser location after you choose this. We use the returned validated city, not a fabricated distance.</p></div>
+    {permissionNote && <p className="success-note" role="status">{permissionNote}</p>}
+    {error && <p className="error-box" role="alert">{error}</p>}
+  </div>;
+}
+
+function ChipGroup({ title, values, selected, onToggle, optional = false }: { title: string; values: string[]; selected: string[]; onToggle: (value: string) => void; optional?: boolean }) {
+  return <fieldset><legend>{title}{optional && <span style={{ fontWeight: 400, color: "#65756b" }}> · optional</span>}</legend><div className="chips">{values.map(value => <button type="button" key={value} aria-pressed={selected.includes(value)} className={selected.includes(value) ? "selected" : ""} onClick={() => onToggle(value)}>{value}</button>)}</div></fieldset>;
+}
+
+function ProfileControl({ profile, onChange, name }: { profile: Profile; onChange: (next: Profile) => void; name: keyof Profile }) {
+  const stringValue = typeof profile[name] === "string" ? profile[name] as string : "";
+  const toggle = (key: "productTypes" | "fulfillment" | "styles" | "categories" | "colors" | "secondhandConditions", value: string) => {
+    const current = profile[key] as string[];
+    onChange({ ...profile, [key]: current.includes(value) ? current.filter(item => item !== value) : [...current, value] });
+  };
+  const brandList = (key: "blockedBrands" | "preferredBrands" | "watchlist", label: string, help?: string) => <label key={key}>{label}{help && <small style={{ fontWeight: 400, color: "#65756b" }}>{help}</small>}<input value={(profile[key] as string[]).join(", ")} onChange={e => onChange({ ...profile, [key]: e.target.value.split(",").map(item => item.trim()) })} placeholder="Separate entries with commas" /></label>;
+  switch (name) {
+    case "firstName": return <label>First name<input autoComplete="given-name" value={stringValue} onChange={e => onChange({ ...profile, firstName: e.target.value })} required /></label>;
+    case "displayName": return <label>Display name<input value={stringValue} onChange={e => onChange({ ...profile, displayName: e.target.value })} required /></label>;
+    case "productTypes": return <ChipGroup title="What would you like to discover?" values={sources.map(item => item.label)} selected={profile.productTypes.map(value => sources.find(item => item.value === value)?.label || "")} onToggle={value => toggle("productTypes", sources.find(item => item.label === value)?.value || value)} optional />;
+    case "fulfillment": return <ChipGroup title="How do you like to shop?" values={fulfillmentOptions.map(item => item.label)} selected={profile.fulfillment.map(value => fulfillmentOptions.find(item => item.value === value)?.label || "")} onToggle={value => toggle("fulfillment", fulfillmentOptions.find(item => item.label === value)?.value || value)} optional />;
+    case "styles": return <ChipGroup title="Styles and aesthetics" values={styles} selected={profile.styles} onToggle={value => toggle("styles", value)} optional />;
+    case "categories": return <ChipGroup title="Categories to include" values={categories} selected={profile.categories} onToggle={value => toggle("categories", value)} optional />;
+    case "colors": return <ChipGroup title="Colours you gravitate toward" values={colors} selected={profile.colors} onToggle={value => toggle("colors", value)} optional />;
+    case "secondhandConditions": return <ChipGroup title="Secondhand condition" values={[...conditions]} selected={profile.secondhandConditions} onToggle={value => toggle("secondhandConditions", value)} optional />;
+    case "budget": return <label>General shopping budget (CAD)<input type="number" min="0" max="100000" value={profile.budget} onChange={e => onChange({ ...profile, budget: Number(e.target.value) })} /><small style={{ fontWeight: 400, color: "#65756b" }}>A flexible guide for your edit.</small></label>;
+    case "maxBudget": return <label>Maximum spend per item (CAD)<input type="number" min="0" max="100000" value={profile.maxBudget} onChange={e => onChange({ ...profile, maxBudget: Number(e.target.value) })} /><small style={{ fontWeight: 400, color: "#65756b" }}>A hard ceiling. Items above this amount are outside your limit.</small></label>;
+    case "size": return <label>Clothing size<select value={stringValue} onChange={e => onChange({ ...profile, size: e.target.value })}>{["", "XS", "S", "M", "L", "XL"].map(value => <option key={value} value={value}>{value || "Not specified"}</option>)}</select></label>;
+    case "shoeSize": return <label>Footwear size · US<select value={stringValue} onChange={e => onChange({ ...profile, shoeSize: e.target.value })}>{["", "6", "7", "8", "9", "10", "11", "12"].map(value => <option key={value} value={value}>{value || "Not specified"}</option>)}</select></label>;
+    case "watch": return <label>One thing you’re looking for<input maxLength={100} value={stringValue} onChange={e => onChange({ ...profile, watch: e.target.value })} placeholder="e.g. a navy wool coat" /></label>;
+    case "blockedBrands": return brandList("blockedBrands", "Brands to leave out", "Hard constraint · comma separated");
+    case "preferredBrands": return brandList("preferredBrands", "Brands you return to", "Optional · comma separated");
+    case "watchlist": return brandList("watchlist", "Specific product interests", "Comma separated");
+    default: return null;
+  }
+}
+
+function stepTitle(step: number) {
+  return ["A little about you.", "Where do you like to look?", "Choose your sources.", "Your fit, your feel.", "A few good-to-knows.", "Take a look, then make it yours."][step] || "Your profile";
+}
+
+function Onboarding({ account, setAccount, profile, setProfile, email, imageUrl, imageError, onImageUpload, imageBusy, isProfile = false }: {
+  account: Account; setAccount: React.Dispatch<React.SetStateAction<Account | null>>; profile: Profile; setProfile: React.Dispatch<React.SetStateAction<Profile>>; email: string; imageUrl: string; imageError: string; onImageUpload: (file: File) => void; imageBusy: boolean; isProfile?: boolean;
+}) {
+  const [, setLocation] = useLocation();
+  const { user } = useUser();
+  const userIdRef = useRef(user?.id);
+  userIdRef.current = user?.id;
+  const [step, setStep] = useState(isProfile ? 0 : Math.min(5, account.onboardingStep));
+  const [consent, setConsent] = useState(Boolean(account.consentAt));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [locationError, setLocationError] = useState("");
+  const [savedMessage, setSavedMessage] = useState("");
+  const toggle = (key: "styles" | "categories", value: string) => setProfile(current => ({ ...current, [key]: current[key].includes(value) ? current[key].filter(item => item !== value) : [...current[key], value] }));
+
+  const persist = async (nextStep: number, complete = false): Promise<boolean> => {
+    const ownerId = user?.id;
+    setBusy(true); setError(""); setSavedMessage("");
+    try {
+      const saved = await api.saveProfile(normalizeProfile(profile), nextStep, complete ? { complete: true, consent } : undefined);
+      if (userIdRef.current !== ownerId) return false;
+      setAccount(saved);
+      setProfile(saved.profile);
+      if (complete) setLocation("/dashboard", { replace: true });
+      else setSavedMessage(isProfile ? "Profile changes saved." : "Progress saved to your account.");
+      return true;
+    } catch (reason) {
+      if (userIdRef.current !== ownerId) return false;
+      setError(reason instanceof Error ? reason.message : "Your changes couldn’t be saved.");
+      return false;
+    } finally { setBusy(false); }
+  };
+
+  const continueStep = async () => {
+    if (step === 0 && (!profile.firstName.trim() || !profile.displayName.trim())) { setError("Add your first name and display name to continue."); return; }
+    if (step === 1 && (!profile.locationId || profile.latitude === null || profile.longitude === null)) { setError("Choose a validated Canadian city result before continuing."); return; }
+    if (step === 5) {
+      if (!consent) { setError("Please confirm consent before completing your profile."); return; }
+      if (!profile.firstName.trim() || !profile.displayName.trim()) { setError("Your first and display names are required."); return; }
+      if (!profile.locationId || profile.latitude === null || profile.longitude === null) { setError("Choose a validated Canadian location in the location step before completing."); return; }
+      await persist(5, true);
+    } else {
+      const nextStep = Math.min(5, step + 1);
+      if (await persist(nextStep)) setStep(nextStep);
+    }
+  };
+  const back = async () => {
+    if (step === 0) { setLocation(isProfile ? "/dashboard" : "/profile"); return; }
+    const prior = step - 1;
+    if (await persist(prior)) setStep(prior);
+  };
+  const saveProgress = () => persist(step);
+  const saveProfileChanges = () => {
+    if ((profile.city || profile.province) && (!profile.locationId || profile.latitude === null || profile.longitude === null)) {
+      setError("Choose a validated city result before saving these location changes.");
+      return;
+    }
+    void persist(account.onboardingStep);
+  };
+  const stepContent = () => {
+    if (isProfile) return <>
+      <div className="account-row" style={{ marginBottom: 20 }}>
+        {imageUrl ? <img className="account-avatar" src={imageUrl} alt={`${profile.displayName || profile.firstName} profile`} /> : <div className="account-avatar" aria-hidden="true">{(profile.displayName || profile.firstName || "U").slice(0, 1).toUpperCase()}</div>}
+        <div><label className="secondary" style={{ display: "inline-flex", alignItems: "center", cursor: imageBusy ? "wait" : "pointer" }}> {imageBusy ? "Uploading…" : "Change profile picture"}<input type="file" accept="image/*" hidden disabled={imageBusy} onChange={e => { const file = e.currentTarget.files?.[0]; if (file) onImageUpload(file); e.currentTarget.value = ""; }} /></label><p style={{ margin: "7px 0 0", fontSize: 12, color: "#65756b" }}>Optional. Your verified account email is read-only.</p></div>
+      </div>
+      <label>Email address<input value={email} readOnly /></label>
+      <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="firstName" /><ProfileControl profile={profile} onChange={setProfile} name="displayName" /></div>
+      <LocationPicker profile={profile} onChange={setProfile} error={locationError} onError={setLocationError} />
+      <ChipGroup title="Shopping sources" values={sources.map(item => item.label)} selected={profile.productTypes.map(value => sources.find(item => item.value === value)?.label || "")} onToggle={value => { const key = sources.find(item => item.label === value)?.value as Profile["productTypes"][number]; setProfile(current => ({ ...current, productTypes: current.productTypes.includes(key) ? current.productTypes.filter(item => item !== key) : [...current.productTypes, key] })); }} optional />
+      <ChipGroup title="Fulfillment preferences" values={fulfillmentOptions.map(item => item.label)} selected={profile.fulfillment.map(value => fulfillmentOptions.find(item => item.value === value)?.label || "")} onToggle={value => { const key = fulfillmentOptions.find(item => item.label === value)?.value as Profile["fulfillment"][number]; setProfile(current => ({ ...current, fulfillment: current.fulfillment.includes(key) ? current.fulfillment.filter(item => item !== key) : [...current.fulfillment, key] })); }} optional />
+      <ProfileControl profile={profile} onChange={setProfile} name="styles" /><ProfileControl profile={profile} onChange={setProfile} name="categories" /><ProfileControl profile={profile} onChange={setProfile} name="colors" />
+      <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="size" /><ProfileControl profile={profile} onChange={setProfile} name="shoeSize" /></div>
+      <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="budget" /><ProfileControl profile={profile} onChange={setProfile} name="maxBudget" /></div>
+      <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="blockedBrands" /><ProfileControl profile={profile} onChange={setProfile} name="preferredBrands" /></div>
+      <ProfileControl profile={profile} onChange={setProfile} name="secondhandConditions" />
+      <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="watch" /><ProfileControl profile={profile} onChange={setProfile} name="watchlist" /></div>
+      <button className="primary" type="button" disabled={busy} onClick={saveProfileChanges}>{busy ? "Saving…" : "Save profile changes"}</button>
+      {savedMessage && <p role="status" className="success-note">{savedMessage}</p>}
+      <div className="danger-zone"><h3>Membership</h3><p>Your current membership is <strong>{account.membership}</strong>. Your plan and recommendation limit are managed by Upsight.</p></div>
+      <DeleteAccount />
+    </>;
+    if (step === 0) return <>
+      <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="firstName" /><ProfileControl profile={profile} onChange={setProfile} name="displayName" /></div>
+      <div className="account-row" style={{ marginTop: 20 }}>
+        {imageUrl ? <img className="account-avatar" src={imageUrl} alt="Your profile" /> : <div className="account-avatar" aria-hidden="true">{(profile.displayName || profile.firstName || "U").slice(0, 1).toUpperCase()}</div>}
+        <div><label className="secondary" style={{ display: "inline-flex", cursor: imageBusy ? "wait" : "pointer" }}>{imageBusy ? "Uploading…" : "Add a profile picture"}<input type="file" accept="image/*" hidden disabled={imageBusy} onChange={e => { const file = e.currentTarget.files?.[0]; if (file) onImageUpload(file); e.currentTarget.value = ""; }} /></label><p style={{ fontSize: 12, color: "#65756b" }}>{email || "Verified email"} · picture optional</p></div>
+      </div>
+    </>;
+    if (step === 1) return <LocationPicker profile={profile} onChange={setProfile} error={locationError} onError={setLocationError} />;
+    if (step === 2) return <div className="preferences" style={{ padding: 0, border: 0, boxShadow: "none" }}>
+      <ChipGroup title="What would you like to discover?" values={sources.map(item => item.label)} selected={profile.productTypes.map(value => sources.find(item => item.value === value)?.label || "")} onToggle={value => { const key = sources.find(item => item.label === value)?.value as Profile["productTypes"][number]; setProfile(current => ({ ...current, productTypes: current.productTypes.includes(key) ? current.productTypes.filter(item => item !== key) : [...current.productTypes, key] })); }} optional />
+      <ChipGroup title="How do you like to shop?" values={fulfillmentOptions.map(item => item.label)} selected={profile.fulfillment.map(value => fulfillmentOptions.find(item => item.value === value)?.label || "")} onToggle={value => { const key = fulfillmentOptions.find(item => item.label === value)?.value as Profile["fulfillment"][number]; setProfile(current => ({ ...current, fulfillment: current.fulfillment.includes(key) ? current.fulfillment.filter(item => item !== key) : [...current.fulfillment, key] })); }} optional />
+      <p style={{ fontSize: 13, color: "#65756b", lineHeight: 1.6 }}>Your source preferences are saved independently of the products currently available in the sample catalog.</p>
+    </div>;
+    if (step === 3) return <div className="preferences" style={{ padding: 0, border: 0, boxShadow: "none" }}>
+      <ChipGroup title="Styles and aesthetics" values={styles} selected={profile.styles} onToggle={value => toggle("styles", value)} optional />
+      <ChipGroup title="Colours you gravitate toward" values={colors} selected={profile.colors} onToggle={value => setProfile(current => ({ ...current, colors: current.colors.includes(value) ? current.colors.filter(item => item !== value) : [...current.colors, value] }))} optional />
+      <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="size" /><ProfileControl profile={profile} onChange={setProfile} name="shoeSize" /></div>
+    </div>;
+    if (step === 4) return <div className="preferences" style={{ padding: 0, border: 0, boxShadow: "none" }}>
+      <ProfileControl profile={profile} onChange={setProfile} name="budget" /><ProfileControl profile={profile} onChange={setProfile} name="maxBudget" />
+      <ChipGroup title="Categories to include" values={categories} selected={profile.categories} onToggle={value => toggle("categories", value)} optional />
+      <ProfileControl profile={profile} onChange={setProfile} name="preferredBrands" /><ProfileControl profile={profile} onChange={setProfile} name="blockedBrands" />
+      <ProfileControl profile={profile} onChange={setProfile} name="secondhandConditions" /><ProfileControl profile={profile} onChange={setProfile} name="watch" />
+      <ProfileControl profile={profile} onChange={setProfile} name="watchlist" />
+      <p style={{ fontSize: 12, color: "#65756b", lineHeight: 1.6 }}>Everything on this step is optional. Your maximum spend and excluded brands are treated as hard constraints where supported; the rest shape your edit.</p>
+    </div>;
+    return <>
+      <p>Here’s the starting point for your Upsight edit. You can change any of this from My Profile later.</p>
+      <div className="review-grid">
+        <div className="review-item"><strong>Your name</strong>{profile.displayName || "Not set"} · {profile.firstName || "First name needed"}</div>
+        <div className="review-item"><strong>Shopping area</strong>{profile.locationId ? `${profile.city}, ${profile.province}` : "Choose a validated location"} · {profile.radius} km</div>
+        <div className="review-item"><strong>Sources & fulfillment</strong>{[...profile.productTypes.map(value => value === "new" ? "New retail" : "Secondhand"), ...profile.fulfillment.map(value => fulfillmentOptions.find(item => item.value === value)?.label)].filter(Boolean).join(", ") || "Not specified"}</div>
+        <div className="review-item"><strong>Style & categories</strong>{[...profile.styles, ...profile.categories].join(", ") || "Not specified"}</div>
+        <div className="review-item"><strong>Preferred colours</strong>{profile.colors.join(", ") || "Not specified"}</div>
+        <div className="review-item"><strong>Budget</strong>Flexible guide: CAD {profile.budget} · Maximum: CAD {profile.maxBudget}</div>
+        <div className="review-item"><strong>Size & condition</strong>{[profile.size, profile.shoeSize && `US ${profile.shoeSize}`, ...profile.secondhandConditions].filter(Boolean).join(" · ") || "Not specified"}</div>
+        <div className="review-item"><strong>Brands to include / exclude</strong>{[...profile.preferredBrands, ...profile.blockedBrands.map(value => `Exclude ${value}`)].join(", ") || "Not specified"}</div>
+        <div className="review-item"><strong>On your list</strong>{[profile.watch, ...profile.watchlist].filter(Boolean).join(", ") || "Nothing just yet"}</div>
+      </div>
+      <label className="consent-row"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /><span>I agree to save these shopping preferences and use them to personalize my recommendations. I can change or delete my profile at any time.</span></label>
+    </>;
+  };
+
+  return <main>
+    <header><span>YOUR DAILY CATCH / {isProfile ? "MY PROFILE" : "SETUP"}</span><span className="pill">{isProfile ? account.membership : `STEP ${step + 1} / 6`}</span></header>
+    <h1>{isProfile ? "Make it yours." : stepTitle(step)}</h1>
+    <p className="subtitle">{isProfile ? "Your account, your shopping location, and everything that shapes your daily edit." : "A few details help your daily edit feel more like you. Shopping preferences are optional; your name and a validated location are needed to finish."}</p>
+    {!isProfile && <div className="stepper" aria-label={`Step ${step + 1} of 6`}>{Array.from({ length: 6 }, (_, index) => <div key={index} className={`step-dot ${index === step ? "active" : ""} ${index < step ? "done" : ""}`}><span>{index < step ? "✓" : index + 1}</span><label>{["You", "Place", "Sources", "Fit", "Taste", "Review"][index]}</label></div>)}</div>}
+    <section className="step-card">
+      {!isProfile && <><h2>{stepTitle(step)}</h2><p>{["The name you go by, and what we should call you.", "Choose a Canadian city from validated results. Manual selection is always available.", "Tell us where you like to shop. Skip anything you’re unsure about.", "Fit and personal style help us make the preview more relevant.", "Keep it flexible, or set a clear maximum.", "Review your details and give consent to save and personalize."][step]}</p></>}
+      {isProfile && <h2>Account & shopping profile</h2>}
+      <div className="preferences" style={{ maxWidth: "none", padding: 0, border: 0, boxShadow: "none" }}>{stepContent()}</div>
+      {imageError && <p className="error-box" role="alert" style={{ marginTop: 16 }}>{imageError}</p>}
+      {error && <p className="error-box" role="alert" style={{ marginTop: 16 }}>{error}</p>}
+      {savedMessage && !isProfile && <p role="status" className="success-note">{savedMessage}</p>}
+      {!isProfile && step >= 2 && step <= 4 && <button type="button" className="inline-link" disabled={busy} onClick={continueStep}>Skip optional questions for now</button>}
+      {!isProfile && <div className="step-actions"><button className="secondary" type="button" onClick={back} disabled={busy}>{step === 0 ? "My Profile" : "Back"}</button><div><button className="secondary" type="button" onClick={saveProgress} disabled={busy}>{busy ? "Saving…" : "Save progress"}</button><button className="primary" type="button" onClick={continueStep} disabled={busy}>{busy ? "Saving…" : step === 5 ? "Confirm my profile" : "Save & continue"}</button></div></div>}
+      {isProfile && <div style={{ marginTop: 20 }}><button className="secondary" type="button" onClick={() => setLocation("/dashboard")}>Return to discovery</button></div>}
+    </section>
+  </main>;
+}
+
+function DeleteAccount() {
+  const { signOut } = useClerk();
+  const [open, setOpen] = useState(false);
+  const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [, setLocation] = useLocation();
+  const remove = async () => {
+    setBusy(true); setError("");
+    try {
+      await api.deleteAccount();
+      await signOut({ redirectUrl: basePath || "/" });
+      setLocation("/", { replace: true });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Account deletion failed.");
+    } finally { setBusy(false); }
+  };
+  return <>
+    <div className="danger-zone"><h3>Delete your account</h3><p>This permanently removes your Upsight profile and personal shopping data. This can’t be undone.</p><button type="button" className="secondary danger" onClick={() => { setConfirmation(""); setError(""); setOpen(true); }}>Delete account</button></div>
+    {open && <div className="modal-backdrop" role="presentation"><section className="modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+      <h2 id="delete-title">This is permanent.</h2><p>To confirm, type <strong>DELETE</strong>. Your account and personal data will be removed.</p>
+      <label className="field-label">Confirmation<input autoFocus value={confirmation} onChange={e => setConfirmation(e.target.value)} /></label>
+      {error && <p className="error-box" role="alert">{error}</p>}
+      <div className="modal-actions"><button className="secondary" type="button" onClick={() => setOpen(false)} disabled={busy}>Keep my account</button><button className="secondary danger" type="button" onClick={remove} disabled={busy || confirmation !== "DELETE"}>{busy ? "Deleting…" : "Delete permanently"}</button></div>
+    </section></div>}
+  </>;
+}
+
+function Portal() {
+  const { user, isLoaded, isSignedIn } = useUser();
+  const { signOut } = useClerk();
+  const [path, setLocation] = useLocation();
+  const [account, setAccount] = useState<Account | null>(null);
+  const [profile, setProfile] = useState<Profile>(initialProfile);
+  const [accountOwner, setAccountOwner] = useState<string | null>(null);
+  const [accountLoading, setAccountLoading] = useState(true);
+  const [accountError, setAccountError] = useState("");
+  const [accountStatus, setAccountStatus] = useState<number | undefined>(undefined);
+  const [catalog, setCatalog] = useState<Product[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [items, setItems] = useState<Product[]>([]);
+  const [limitations, setLimitations] = useState<string[]>([]);
+  const [recommendationMode, setRecommendationMode] = useState("");
+  const [limit, setLimit] = useState(5);
+  const [loading, setLoading] = useState(false);
+  const [feedError, setFeedError] = useState("");
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All");
+  const [condition, setCondition] = useState("All");
+  const [history, setHistory] = useState<Array<Record<string, FeedbackValue>>>([]);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [imageError, setImageError] = useState("");
+  const [catalogError, setCatalogError] = useState("");
+  const currentUserId = useRef(user?.id);
+  const recommendationRequest = useRef(0);
+  currentUserId.current = user?.id;
+  const page = path === "/profile" ? "My Profile" : path === "/saved" ? "Saved deals" : path === "/browse" ? "Browse catalog" : "Discover";
+
+  useEffect(() => {
+    let active = true;
+    if (!isLoaded) return;
+    recommendationRequest.current += 1;
+    if (!isSignedIn || !user) { setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountStatus(undefined); setCatalog([]); setItems([]); setHistory([]); setAccountLoading(false); setLocation("/", { replace: true }); return; }
+    setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountLoading(true); setAccountError(""); setAccountStatus(undefined);
+    setCatalog([]); setItems([]); setLimitations([]); setRecommendationMode(""); setHistory([]); setFeedError(""); setCatalogError(""); setImageError("");
+    api.me().then(result => {
+      if (!active || currentUserId.current !== user.id) return;
+      setAccount(result); setProfile(result.profile); setAccountOwner(user.id); setAccountLoading(false);
+    }).catch(reason => {
+      if (!active || currentUserId.current !== user.id) return;
+      setAccountError(reason instanceof Error ? reason.message : "Your account couldn’t be loaded."); setAccountLoading(false);
+      setAccountOwner(user.id);
+      setAccountStatus(errorStatus(reason));
+      if (errorStatus(reason) === 401) setLocation("/", { replace: true });
+    });
+    return () => { active = false; };
+  }, [isLoaded, isSignedIn, user?.id, setLocation]);
+
+  useEffect(() => {
+    if (!account || !isSignedIn) return;
+    if (!account.onboardingComplete && path !== "/onboarding" && path !== "/profile") setLocation("/onboarding", { replace: true });
+    if (account.onboardingComplete && path === "/onboarding") setLocation("/dashboard", { replace: true });
+  }, [account, path, isSignedIn, setLocation]);
+
+  const loadDiscover = async () => {
+    const requestId = ++recommendationRequest.current;
+    const ownerId = user?.id;
+    setLoading(true); setFeedError("");
+    try {
+      const result = await api.recommendations();
+      if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
+      setItems(result.items); setLimit(result.limit); setLimitations(result.limitations || []); setRecommendationMode(result.mode);
+    } catch (reason) {
+      if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
+      setFeedError(reason instanceof Error ? reason.message : "Recommendations unavailable. Refresh to retry.");
+      if (errorStatus(reason) === 403) setLocation("/onboarding", { replace: true });
+    } finally { if (recommendationRequest.current === requestId && currentUserId.current === ownerId) setLoading(false); }
+  };
+  useEffect(() => {
+    if (!account || !account.onboardingComplete) return;
+    const ownerId = user?.id;
+    setCatalogLoading(true);
+    api.catalog().then(result => { if (currentUserId.current === ownerId) setCatalog(result); }).catch(reason => { if (currentUserId.current === ownerId) setCatalogError(reason instanceof Error ? reason.message : "Catalog unavailable. Refresh to retry."); }).finally(() => { if (currentUserId.current === ownerId) setCatalogLoading(false); });
+    loadDiscover();
+  // Account readiness/user identity changes only; profile edits are persisted before recommendations refresh.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account?.onboardingComplete, account?.profile, user?.id]);
+
+  const choose = (next: string) => { setSearch(""); setCategory("All"); setCondition("All"); setLocation(next); };
+  const refreshFeed = async () => {
+    if (page === "Browse catalog" || page === "Saved deals") {
+      setCatalogError(""); setCatalogLoading(true);
+      try { setCatalog(await api.catalog()); } catch (reason) { setCatalogError(reason instanceof Error ? reason.message : "Catalog unavailable."); }
+      finally { setCatalogLoading(false); }
+    } else await loadDiscover();
+  };
+  const saveItem = async (productId: string) => {
+    if (!account) return;
+    const ownerId = user?.id;
+    const wasSaved = account.saved.includes(productId);
+    const nextSaved = wasSaved ? account.saved.filter(id => id !== productId) : [...account.saved, productId];
+    setAccount({ ...account, saved: nextSaved });
+    try { const result = await api.saveItem(productId, !wasSaved); if (currentUserId.current === ownerId) setAccount(current => current ? { ...current, saved: result.saved } : current); }
+    catch (reason) { if (currentUserId.current === ownerId) { setAccount(current => current ? { ...current, saved: account.saved } : current); setFeedError(reason instanceof Error ? reason.message : "This find couldn’t be saved."); } }
+  };
+  const respond = async (id: string, value: FeedbackValue) => {
+    if (!account) return;
+    const ownerId = user?.id;
+    const previous = account.feedback;
+    const nextFeedback = { ...previous, [id]: value };
+    setHistory(current => [...current, previous]);
+    setAccount({ ...account, feedback: nextFeedback });
+    try { const result = await api.saveFeedback(nextFeedback); if (currentUserId.current === ownerId) { setAccount(current => current ? { ...current, feedback: result.feedback } : current); await loadDiscover(); } }
+    catch (reason) {
+      if (currentUserId.current !== ownerId) return;
+      setHistory(current => current.slice(0, -1)); setAccount(current => current ? { ...current, feedback: previous } : current);
+      setFeedError(reason instanceof Error ? reason.message : "Your feedback couldn’t be saved.");
+    }
+  };
+  const undoFeedback = async () => {
+    if (!account || !history.length) return;
+    const ownerId = user?.id;
+    const previous = history[history.length - 1];
+    const currentFeedback = account.feedback;
+    setHistory(history.slice(0, -1)); setAccount({ ...account, feedback: previous });
+    try { const result = await api.saveFeedback(previous); if (currentUserId.current === ownerId) { setAccount(current => current ? { ...current, feedback: result.feedback } : current); await loadDiscover(); } }
+    catch (reason) { if (currentUserId.current === ownerId) { setHistory(current => [...current, previous]); setAccount(current => current ? { ...current, feedback: currentFeedback } : current); setFeedError(reason instanceof Error ? reason.message : "Undo failed. Try again."); } }
+  };
+  const uploadImage = async (file: File) => {
+    if (!user) return;
+    setImageBusy(true); setImageError("");
+    try { await user.setProfileImage({ file }); }
+    catch (reason) { setImageError(reason instanceof Error ? reason.message : "Your picture couldn’t be updated."); }
+    finally { setImageBusy(false); }
+  };
+
+  if (!isLoaded || accountLoading || (user && accountOwner !== user.id)) return <LoadingPage message="Restoring your private Upsight profile." />;
+  if (!isSignedIn || !user) return <Redirect to="/" />;
+  if (!account) return <main><header><span>YOUR DAILY CATCH / ACCOUNT</span></header><h1>{accountStatus === 409 ? "Account cleanup in progress." : "We couldn’t load your account."}</h1><p className="error-box" role="alert">{accountStatus === 409 ? "Your account may have been partially removed. Retry account deletion below to finish removing your Upsight profile and personal data." : accountError || "Please sign in again or retry."}</p>{accountStatus === 409 && <DeleteAccount />}<button className="primary" onClick={() => window.location.reload()} style={{ marginTop: 12 }}>Try again</button><button className="secondary" style={{ marginLeft: 8 }} onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button></main>;
+  if (path === "/onboarding" || (!account.onboardingComplete && path !== "/profile")) {
+    return <div className="layout"><aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div><div className="side-bottom"><strong>Private by design</strong><p>Your choices stay with your account.</p></div></aside><Onboarding account={account} setAccount={setAccount} profile={profile} setProfile={setProfile} email={account.email} imageUrl={user.imageUrl || account.imageUrl} imageError={imageError} onImageUpload={uploadImage} imageBusy={imageBusy} /></div>;
+  }
+  if (path === "/profile") return <div className="layout">
+    <Sidebar page={page} account={account} choose={choose} signOut={signOut} />
+    <div><Onboarding account={account} setAccount={setAccount} profile={profile} setProfile={setProfile} email={account.email} imageUrl={user.imageUrl || account.imageUrl} imageError={imageError} onImageUpload={uploadImage} imageBusy={imageBusy} isProfile /></div>
+  </div>;
+
+  const source = page === "Saved deals" ? catalog.filter(product => account.saved.includes(product.id)) : page === "Browse catalog" ? catalog : items;
+  const shown = source.filter(product => (category === "All" || product.category === category) && (condition === "All" || product.condition === condition) && `${product.title} ${product.brand} ${product.style}`.toLowerCase().includes(search.toLowerCase()));
+  return <div className="layout">
+    <Sidebar page={page} account={account} choose={choose} signOut={signOut} />
+    <main>
+      <header><span>THE DAILY EDIT / {page.toUpperCase()}</span><span className="pill">{account.membership} · CAD</span></header>
+      <h1>{page === "Discover" ? "Discover your next find." : page === "Saved deals" ? "Your saved finds." : page === "Browse catalog" ? "Explore the sample catalog." : "Make it yours."}</h1>
+      <p className="subtitle">{page === "Discover" ? "A considered selection of new and secondhand fashion, matched to your preferences." : page === "Saved deals" ? "A personal shortlist, saved to your account." : "Explore fictional products for testing your shopping experience."}</p>
+      {page !== "My Profile" && <div className="notice"><strong>Demo catalog — not live offers.</strong> Prices, brands, availability and illustrations are fictional. No daily scheduler or AI service is connected.</div>}
+      {page === "Discover" && <div className="summary"><div><strong>{loading ? "…" : `${items.length} / ${limit}`}</strong><small>Qualifying recommendations{recommendationMode ? ` · ${recommendationMode}` : ""}</small></div><div><strong>CAD {profile.maxBudget}</strong><small>Maximum per item · hard limit</small></div><div><strong>CAD {profile.budget}</strong><small>Flexible budget guide</small></div><button className="primary" onClick={() => choose("/profile")}>Edit My Profile</button></div>}
+      {page === "Discover" && limitations.length > 0 && <div className="notice"><strong>About this edit</strong><ul>{limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}
+      {(page === "Browse catalog" || page === "Saved deals") && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry</button></p>}
+      {page === "Discover" && feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={refreshFeed}>Retry</button></p>}
+      {(page === "Discover" || page === "Browse catalog" || page === "Saved deals") && <div className="filters">
+        <input aria-label="Search products" placeholder="Search products or styles…" value={search} onChange={e => setSearch(e.target.value)} />
+        <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>{["All", ...categories].map(value => <option key={value}>{value}</option>)}</select>
+        <div className="chips">{["All", "New", "Secondhand"].map(value => <button key={value} aria-pressed={condition === value} className={condition === value ? "selected" : ""} onClick={() => setCondition(value)}>{value}</button>)}</div>
+        <button className="secondary" onClick={refreshFeed}>Refresh</button>
+      </div>}
+      {history.length > 0 && <button className="undo" onClick={undoFeedback}>Undo last feedback</button>}
+      {page === "Discover" && loading || (page === "Browse catalog" || page === "Saved deals") && catalogLoading ? <div className="skeleton" role="status" aria-label={page === "Discover" ? "Loading recommendations" : "Loading catalog"} /> :
+        (page === "Browse catalog" || page === "Saved deals") && catalog.length === 0 && catalogError ? null :
+          shown.length === 0 ? <div className="empty"><strong>{page === "Saved deals" ? "No finds saved yet." : "No matching products."}</strong><p>{page === "Saved deals" ? "Save a piece from Discover or Browse and it will be waiting here." : "Try adjusting your preferences or filters."}</p></div> :
+            <section className="products" aria-label="Products">{shown.map(product => <article key={product.id}>
+              <div className="image-wrap"><ProductArt p={product} /><span className="condition">{product.condition}</span><button className="heart" aria-label={account.saved.includes(product.id) ? `Unsave ${product.title}` : `Save ${product.title}`} aria-pressed={account.saved.includes(product.id)} onClick={() => saveItem(product.id)}><Icon name="heart" /></button></div>
+              <div className="product-content"><small>{product.brand} · {product.style}</small><h2>{product.title}</h2><strong className="price">CAD {product.price.toFixed(2)}</strong><p className="evidence">No verifiable price comparison</p>{product.explanation && <p className="match">{product.explanation}</p>}<p className="meta">{product.sizeStatus || `Sample sizes: ${product.sizes?.join(", ") || "Unknown"}`}<br />{product.source} · fixture {product.updatedAt.slice(0, 10)}</p>
+                <div className="actions"><button aria-pressed={account.feedback[product.id] === "like"} onClick={() => respond(product.id, "like")}>Interested</button><button aria-pressed={account.feedback[product.id] === "hide"} onClick={() => respond(product.id, "hide")}>Not my style</button><button aria-pressed={account.feedback[product.id] === "own"} onClick={() => respond(product.id, "own")}>Already own</button></div>
+              </div>
+            </article>)}</section>}
+    </main>
+  </div>;
+}
+
+function Sidebar({ page, account, choose, signOut }: { page: string; account: Account; choose: (value: string) => void; signOut: (options?: { redirectUrl?: string }) => Promise<void> }) {
+  const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Browse catalog", path: "/browse", icon: "grid" as const }, { label: "Saved deals", path: "/saved", icon: "heart" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
+  return <aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div>
+    <nav aria-label="Main navigation">{nav.map(item => <button key={item.path} className={page === item.label ? "nav active" : "nav"} onClick={() => choose(item.path)}><Icon name={item.icon} />{item.label}{item.label === "Saved deals" && account.saved.length > 0 && <small>{account.saved.length}</small>}</button>)}</nav>
+    <div className="side-bottom"><strong>{account.membership} membership</strong><p>{account.membership === "Free" ? "Your daily discovery, in a considered preview." : "Your membership is managed by Upsight."}</p><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
+  </aside>;
+}
+
+function HomeRedirect() { return <Landing />; }
+
+function ClerkProviderWithRoutes() {
+  const [, setLocation] = useLocation();
+  return <ClerkProvider publishableKey={clerkPubKey} proxyUrl={clerkProxyUrl} appearance={clerkAppearance as never} signInUrl={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`}
+    localization={{ signIn: { start: { title: "Welcome back", subtitle: "Sign in to your Upsight account" } }, signUp: { start: { title: "Create your account", subtitle: "Start your personal fashion edit" } } }}
+    routerPush={to => setLocation(stripBase(to))} routerReplace={to => setLocation(stripBase(to), { replace: true })}>
+    <Switch>
+      <Route path="/" component={HomeRedirect} />
+      <Route path="/sign-in/*?" component={() => <AuthFrame kind="sign-in" />} />
+      <Route path="/sign-up/*?" component={() => <AuthFrame kind="sign-up" />} />
+      <Route path="/onboarding" component={Portal} />
+      <Route path="/dashboard" component={Portal} />
+      <Route path="/browse" component={Portal} />
+      <Route path="/saved" component={Portal} />
+      <Route path="/profile" component={Portal} />
+      <Route><Redirect to="/" /></Route>
+    </Switch>
+  </ClerkProvider>;
+}
+
+function App() {
+  return <WouterRouter base={basePath}><ClerkProviderWithRoutes /></WouterRouter>;
+}
+
+createRoot(document.getElementById("root")!).render(<App />);

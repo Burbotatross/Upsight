@@ -1,0 +1,2 @@
+- [Managed auth provisioning](managed-auth-provisioning.md) — imported archive names can block Clerk setup until the renamed project is reopened.
+- [Canadian location lookup](canadian-location-lookup.md) — NRCan query parameters can be silently ignored; verify returned places before relying on a filter.

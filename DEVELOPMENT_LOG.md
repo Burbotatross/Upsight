@@ -1,0 +1,30 @@
+# Development log
+
+## 2026-11-29 — Accounts and personalization
+
+### Delivered
+- Embedded, branded Replit-managed Clerk registration, verification, sign-in, recovery, sessions and sign-out; Google is offered by the configured development provider.
+- Public landing and protected application pages/APIs.
+- Six-step resumable onboarding, editable profile and image, confirmation and consent.
+- Validated Canadian city selection, optional consent-based location lookup, and configurable radius.
+- Persistent personal, source, fulfillment, budget, size, colour, brand, style, condition and product-interest preferences.
+- PostgreSQL accounts with server-owned Free/Premium membership, saved finds and feedback.
+- Recommendation compatibility with existing hard constraints and new supported soft preferences.
+- Confirmed deletion with provider-failure retry, server-side authorization, validation and cross-origin mutation protection.
+- Existing logo, brand green, typography, uppercase slogan, catalog, search/filter, saved finds, feedback and undo retained.
+- Development live reload now shares the application HTTP server rather than requiring a separate websocket port.
+
+### Verification
+- **12/12 automated unit/HTTP/database tests passed**, including the existing 8 ranking tests.
+- **TypeScript check and Vite production build passed.**
+- **Development browser suite passed** signup, verification, progress resume, onboarding confirmation, saved finds, feedback/undo, editing, responsive profile, sign-out/sign-in, password recovery, two-account isolation, independent-browser persistence and confirmed account deletion.
+- Viewed the public page and signed-in desktop dashboard/mobile profile renders. Tested the private API with real Clerk cookies and two independent development identities.
+- Browser account checks used Clerk's reserved development test email/code mechanism, not real email delivery. All generated test identities and private rows were cleaned up.
+
+### Limitations and costs
+- Google OAuth consent was not completed with a real Google account.
+- Real inbox delivery, production authentication, and publishing were not tested; the app was not published.
+- Synthetic fixtures have no verified local inventory, shipping coverage, distances, or condition grades. Those preferences persist but do not fabricate or claim unsupported availability.
+- No payments, AI integration, live product feeds, marketplace search links, or unauthorized scraping were added.
+- No additional paid subscription was introduced. Published Replit app/database usage may incur platform charges.
+- NRCan lookup can be unavailable; the UI reports errors and preserves unsaved edits for retry.

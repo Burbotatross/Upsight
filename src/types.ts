@@ -1,0 +1,105 @@
+export type ProductType = "new" | "secondhand";
+export type Fulfillment = "local-pickup" | "in-store" | "delivery";
+export type Condition = "Like new" | "Good" | "Fair";
+export type FeedbackValue = "like" | "hide" | "own";
+
+export type Profile = {
+  firstName: string;
+  displayName: string;
+  country: "Canada";
+  province: string;
+  city: string;
+  postalCode: string;
+  latitude: number | null;
+  longitude: number | null;
+  locationId: string;
+  radius: 5 | 10 | 25 | 50 | 100;
+  productTypes: ProductType[];
+  fulfillment: Fulfillment[];
+  budget: number;
+  maxBudget: number;
+  styles: string[];
+  categories: string[];
+  size: string;
+  shoeSize: string;
+  blockedBrands: string[];
+  preferredBrands: string[];
+  colors: string[];
+  secondhandConditions: Condition[];
+  watch: string;
+  watchlist: string[];
+};
+
+export type Account = {
+  profile: Profile;
+  onboardingStep: number;
+  onboardingComplete: boolean;
+  consentAt: string | null;
+  membership: "Free" | "Premium";
+  email: string;
+  imageUrl: string;
+  saved: string[];
+  feedback: Record<string, FeedbackValue>;
+};
+
+export type Product = {
+  id: string;
+  title: string;
+  brand: string;
+  category: string;
+  style: string;
+  color: string;
+  condition: string;
+  price: number;
+  source: string;
+  updatedAt: string;
+  evidence: string;
+  sizes: string[] | null;
+  explanation?: string;
+  sizeStatus?: string;
+};
+
+export type LocationOption = {
+  id: string;
+  city: string;
+  province: string;
+  country: "Canada";
+  latitude: number;
+  longitude: number;
+  label: string;
+};
+
+export const initialProfile: Profile = {
+  firstName: "",
+  displayName: "",
+  country: "Canada",
+  province: "",
+  city: "",
+  postalCode: "",
+  latitude: null,
+  longitude: null,
+  locationId: "",
+  radius: 25,
+  productTypes: [],
+  fulfillment: [],
+  budget: 120,
+  maxBudget: 120,
+  styles: [],
+  categories: [],
+  size: "",
+  shoeSize: "",
+  blockedBrands: [],
+  preferredBrands: [],
+  colors: [],
+  secondhandConditions: [],
+  watch: "",
+  watchlist: [],
+};
+
+export function apiErrorMessage(payload: unknown, fallback: string): string {
+  if (payload && typeof payload === "object" && "error" in payload) {
+    const error = (payload as { error?: unknown }).error;
+    if (typeof error === "string" && error.trim()) return error;
+  }
+  return fallback;
+}

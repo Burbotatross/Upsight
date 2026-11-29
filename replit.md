@@ -9,8 +9,18 @@
 - Production: `npm run build`, then `npm start`.
 - Health endpoint: `GET /api/health`.
 
-## Prototype boundaries
-- The catalog contains 180 synthetic fixtures, not live offers.
-- No credentials, external services, database, real accounts, LLM, or payment connection is needed.
-- Preferences, saved products, and feedback persist in browser local storage, not user accounts.
-- Keep the synthetic-data labels visible. Do not connect external feeds or replace the stack as part of routine setup.
+## Accounts and persistence
+- Replit-managed Clerk handles verified accounts, passwords, recovery, Google where enabled, sessions, and optional profile images. Use the Clerk skill before changing its configuration.
+- Keep `/` public; protect private UI and APIs. Browser API requests use same-origin session cookies, not manual bearer tokens.
+- Replit PostgreSQL stores private profiles, resumable onboarding, consent, saved finds, feedback, and server-owned membership.
+- Apply `server/schema.sql` only to the development database when setting up a new development environment. Never run DDL during startup or deployment builds; Publish handles managed production schema changes.
+- New accounts default to Free (5 recommendations); Premium supports 25. Never accept membership from the browser or bring back the demo plan switch.
+- Run database tests with `RUN_DB_TESTS=1 npm test`; browser tests with `RUN_AUTH_TESTS=1 node tests/browser-smoke.mjs`. Browser tests create and remove isolated development Clerk users.
+
+## Product boundaries
+- Preserve the existing Upsight identity, #95EBA9 brand colour, Inter/system sans-serif and Georgia typography, navigation, logo, and slogan **YOUR DAILY CATCH**.
+- The catalog contains 180 synthetic fixtures, not live offers. Keep labels visible.
+- Location selection uses NRCan's official Canadian geographical data. Do not invent coordinates, listing locations, distances, shipping coverage, or condition grades.
+- Radius, fulfillment and detailed secondhand-condition preferences are saved for future supported feeds; current fixtures cannot substantiate them.
+- Do not connect external product feeds, classifieds search links, unauthorized scraping, payments, or new AI services during this milestone.
+- Do not add paid services without approval. Keep the existing stack rather than replacing the app.

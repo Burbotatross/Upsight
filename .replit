@@ -1,6 +1,6 @@
 run = "npm run dev"
 entrypoint = "server/index.mjs"
-modules = ["nodejs-22", "python-base-3.13"]
+modules = ["nodejs-22", "python-base-3.13", "postgresql-16"]
 [deployment]
 build = ["sh", "-c", "npm install && npm run build"]
 run = ["sh", "-c", "npm start"]
