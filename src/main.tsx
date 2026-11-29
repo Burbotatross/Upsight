@@ -154,7 +154,7 @@ function Landing() {
     </section>
     <section className="landing-band"><h2>Good finds, found your way.</h2><p>Upsight brings together a synthetic preview of fashion discovery today, built around the things you actually care about: fit, style, spending comfort, where you shop, and what you want to leave behind. Set your preferences once; adjust them whenever your taste shifts.</p></section>
     <section className="landing-bottom"><h2>A thoughtful edit starts with what matters to you.</h2><a className="primary" href={`${basePath}/sign-up`}>Start with your profile</a></section>
-    <footer className="landing-footer"><span>UPSiGHT / YOUR DAILY CATCH</span><span>Canadian fashion discovery · CAD</span></footer>
+    <footer className="landing-footer"><span>UPSIGHT / YOUR DAILY CATCH</span></footer>
   </div>;
 }
 
