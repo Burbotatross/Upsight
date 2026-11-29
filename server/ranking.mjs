@@ -1,0 +1,30 @@
+export const defaults={budget:120,styles:[],categories:[],size:'',shoeSize:'',blockedBrands:[],preferredBrands:[],watch:'',plan:'Free'};
+const categories=['Jackets','Tops','Bottoms','Footwear','Accessories','Knitwear'];
+const styles=['minimal','streetwear','classic','outdoor'];
+export function normalizeProfile(p={}){
+ if(!p||typeof p!=='object'||Array.isArray(p)) throw Error('Invalid profile');
+ const list=(v,allowed)=>Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&x.length<=80&&(!allowed||allowed.includes(x))))].slice(0,30):[];
+ const budget=Number(p.budget??120); if(!Number.isFinite(budget)||budget<0||budget>100000)throw Error('Invalid budget');
+ return {budget,styles:list(p.styles,styles),categories:list(p.categories,categories),size:['','XS','S','M','L','XL'].includes(p.size)?p.size:'',shoeSize:['','6','7','8','9','10','11','12'].includes(p.shoeSize)?p.shoeSize:'',blockedBrands:list(p.blockedBrands),preferredBrands:list(p.preferredBrands),watch:typeof p.watch==='string'?p.watch.trim().slice(0,100):'',plan:p.plan==='Premium'?'Premium':'Free'};
+}
+export function rank(products,raw={},feedback={}){
+ const p=normalizeProfile(raw);const ranked=[];
+ for(const x of products){
+  if(x.currency!=='CAD'||!Number.isFinite(x.price)||x.price<0||x.price>p.budget||p.blockedBrands.some(b=>b.toLowerCase()===x.brand.toLowerCase()))continue;
+  const size=x.category==='Footwear'?p.shoeSize:x.category==='Accessories'?'':p.size;
+  if(size&&x.sizes&&!x.sizes.includes(size))continue;
+  if(['hide','own'].includes(feedback[x.id]))continue;
+  const styleMatch=p.styles.includes(x.style),categoryMatch=p.categories.includes(x.category),brandMatch=p.preferredBrands.includes(x.brand);
+  const watchTerms=p.watch.toLowerCase().split(/\s+/).filter(Boolean);
+  const watchMatch=watchTerms.length>0&&watchTerms.every(t=>`${x.title} ${x.brand} ${x.category} ${x.style}`.toLowerCase().includes(t));
+  const scoreParts={style:p.styles.length?(styleMatch?40:0):25,interest:categoryMatch||brandMatch?20:p.categories.length||p.preferredBrands.length?0:10,value:0,discovery:10,watch:watchMatch?15:0,feedback:0};
+  for(const y of products){if(y.id!==x.id&&y.style===x.style&&y.category===x.category){if(feedback[y.id]==='like')scoreParts.feedback+=4;if(feedback[y.id]==='hide'||feedback[y.id]==='own')scoreParts.feedback-=8;}}
+  scoreParts.feedback=Math.max(-24,Math.min(12,scoreParts.feedback));
+  if(feedback[x.id]==='like')scoreParts.feedback+=8;
+  const score=Object.values(scoreParts).reduce((a,b)=>a+b,0);if(score<35)continue;
+  const reasons=[`Within your CAD ${p.budget} budget`];if(styleMatch)reasons.push(`Matches your ${x.style} style`);if(categoryMatch)reasons.push(`Preferred category: ${x.category}`);if(brandMatch)reasons.push('Preferred brand');if(watchMatch)reasons.push('Matches your watch phrase');if(scoreParts.feedback>0)reasons.push('Boosted by positive feedback');
+  ranked.push({...x,score,scoreParts,explanation:reasons.join(' · '),sizeStatus:x.category==='Accessories'?'One size / check fit':!size||!x.sizes?'Size unverified':`Sample lists size ${size}`});
+ }
+ ranked.sort((a,b)=>b.score-a.score||a.price-b.price||a.id.localeCompare(b.id));
+ const seen=new Set(),brandCounts={};return ranked.filter(x=>{const key=`${x.title}|${x.brand}|${x.condition}`;if(seen.has(key)||(brandCounts[x.brand]||0)>=5)return false;seen.add(key);brandCounts[x.brand]=(brandCounts[x.brand]||0)+1;return true;}).slice(0,p.plan==='Premium'?25:5);
+}
