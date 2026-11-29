@@ -91,7 +91,16 @@ try {
   await page.getByRole('button',{name:'Undo last feedback'}).click();
   report('saved finds persist and feedback can be undone');
   await page.getByRole('button',{name:'My Profile',exact:true}).click();
-  await page.getByLabel('Display name',{exact:true}).fill('Updated Tester');
+  for(const [label,value] of [['Display name','Updated Tester'],['Postal code','M5V 2T6']]) {
+    const field=label==='Postal code'?page.getByLabel(/Postal code/):page.getByLabel(label,{exact:true});
+    await field.click();await field.fill(value);await page.waitForTimeout(500);
+    assert.deepEqual(await field.evaluate(el=>({value:el.value,focused:document.activeElement===el})),{value,focused:true});
+  }
+  for(const [label,value] of [['Local search radius','50'],['Local search radius','25'],['Clothing size','M'],['Footwear size · US','9']]) {
+    const field=page.getByLabel(label);
+    await field.selectOption(value);await page.waitForTimeout(300);
+    assert.equal(await field.inputValue(),value,`${label} retains its selected option`);
+  }
   await page.getByRole('button',{name:'Save profile changes'}).click();
   await expect(page.getByText('Profile changes saved.')).toBeVisible();
   await page.setViewportSize({width:390,height:844});
@@ -107,7 +116,7 @@ try {
   await continueButton.click();
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
   account=await (await page.request.get(base+'/api/me')).json();
-  assert.equal(account.profile.displayName,'Updated Tester');assert.equal(account.saved.length,1);
+  assert.equal(account.profile.displayName,'Updated Tester');assert.equal(account.profile.postalCode,'M5V 2T6');assert.equal(account.profile.size,'M');assert.equal(account.profile.shoeSize,'9');assert.equal(account.profile.radius,25);assert.equal(account.saved.length,1);
   report('profile editing, responsive profile, sign-out/sign-in persistence');
   const userB=await clerkClient.users.createUser({emailAddress:[otherEmail],password});created.push(userB.id);
   const contextB=await browser.newContext();const pageB=await contextB.newPage();

@@ -177,8 +177,8 @@ function LocationPicker({ profile, onChange, error, onError }: { profile: Profil
   useEffect(() => {
     let active = true;
     const search = query.trim();
-    if (profile.locationId) { setOptions([]); return; }
-    if (search.length < 2) { setOptions([]); return; }
+    if (profile.locationId) { setOptions(current => current.length ? [] : current); return; }
+    if (search.length < 2) { setOptions(current => current.length ? [] : current); return; }
     const timer = window.setTimeout(() => {
       setSearching(true);
       api.locations(search).then(result => { if (active) setOptions(result.locations); })
