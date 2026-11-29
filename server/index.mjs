@@ -19,7 +19,7 @@ app.use(express.json({limit:'32kb'}));
 app.use(clerkMiddleware((req)=>({
   publishableKey:publishableKeyFromHost(getClerkProxyHost(req)??'',process.env.CLERK_PUBLISHABLE_KEY),
 })));
-app.get('/api/health',(_,res)=>res.json({status:'ok',mode:'synthetic-demo'}));
+app.get('/api/health',(_,res)=>res.json({status:'ok',mode:'live-demonstrator',demoCatalog:'synthetic'}));
 app.get('/api/catalog',(_,res)=>res.json(catalog));
 app.use('/api',createAccountRouter({getAuth,clerkClient,pool,ensureAccount,findAccount}));
 app.use('/api',(_,res)=>res.status(404).json({error:'Unknown API endpoint'}));

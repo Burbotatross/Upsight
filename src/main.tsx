@@ -444,6 +444,54 @@ function DeleteAccount() {
   </>;
 }
 
+function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, synthetic, verifiedCad }: {
+  product: Product; saved: boolean; feedback?: FeedbackValue; onSave: () => void;
+  onFeedback: (value: FeedbackValue) => void; fetchedAt?: string | null; synthetic?: boolean; verifiedCad?: boolean;
+}) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const isSynthetic = synthetic ?? product.synthetic === true;
+  const isVerifiedCad = verifiedCad ?? product.budgetVerified === true;
+  const price = product.price == null ? "Price unknown"
+    : product.currency === "CAD" || (!product.currency && isVerifiedCad)
+      ? `CAD ${Number(product.price).toFixed(2)}`
+      : product.displayPrice || `${product.currency || "Currency unconfirmed"} ${Number(product.price).toFixed(2)}`;
+  const link = product.linkKind === "google-shopping" && product.productUrl
+    ? { label: "Open Google Shopping", href: product.productUrl }
+    : product.linkKind === "retailer" && product.productUrl
+      ? { label: "View retailer product", href: product.productUrl } : null;
+  const timestamp = fetchedAt || product.updatedAt;
+  const timeLabel = timestamp ? new Date(timestamp).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "Time unavailable";
+  const sizeLabel = isSynthetic
+    ? `Sample sizes: ${product.sizes?.join(", ") || "Unknown"}`
+    : `Size unverified${product.sizes?.length ? ` · provider reports ${product.sizes.join(", ")}` : ""}`;
+  return <article className={`product-card ${isSynthetic ? "is-demo" : "is-live"}`}>
+    <div className="image-wrap">
+      {isSynthetic ? <ProductArt p={product} /> : product.imageUrl && !imageFailed
+        ? <img className="live-product-image" src={product.imageUrl} alt={product.title} onError={() => setImageFailed(true)} />
+        : <div className="image-unavailable" role="img" aria-label="Image unavailable"><span>Image unavailable</span></div>}
+      <span className="condition">{product.condition || "Condition unknown"}</span>
+      <button className="heart" type="button" aria-label={saved ? `Unsave ${product.title}` : `Save ${product.title}`} aria-pressed={saved} onClick={onSave}><Icon name="heart" /></button>
+    </div>
+    <div className="product-content">
+      <small>{product.brand || "Brand unreported"} · {product.style || product.category || "Fashion"}</small>
+      <h2>{product.title}</h2><strong className="price">{price}</strong>
+      {!isSynthetic && <p className={`verification ${isVerifiedCad ? "verified" : "unverified"}`}>
+        {isVerifiedCad ? "Source-reported CAD price · within your maximum" : "Currency or price unconfirmed · CAD budget not verified"}
+      </p>}
+      {product.explanation && <p className="match">{product.explanation}</p>}
+      {product.evidence && <p className="evidence">{product.evidence}</p>}
+      <p className="meta">{sizeLabel}<br />
+        Source-reported availability: unknown<br />{isSynthetic ? "Fictional demo item" : `${product.source || "Live source"} · fetched ${timeLabel}`}</p>
+      {!isSynthetic && link && <a className="product-link" href={link.href} target="_blank" rel="noreferrer noopener">{link.label}</a>}
+      <div className="actions">
+        <button type="button" aria-pressed={feedback === "like"} onClick={() => onFeedback("like")}>Interested</button>
+        <button type="button" aria-pressed={feedback === "hide"} onClick={() => onFeedback("hide")}>Not my style</button>
+        <button type="button" aria-pressed={feedback === "own"} onClick={() => onFeedback("own")}>Already own</button>
+      </div>
+    </div>
+  </article>;
+}
+
 function Portal() {
   const { user, isLoaded, isSignedIn } = useUser();
   const { signOut } = useClerk();
@@ -454,13 +502,18 @@ function Portal() {
   const [accountLoading, setAccountLoading] = useState(true);
   const [accountError, setAccountError] = useState("");
   const [accountStatus, setAccountStatus] = useState<number | undefined>(undefined);
-  const [catalog, setCatalog] = useState<Product[]>([]);
+  const [demoCatalog, setDemoCatalog] = useState<Product[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
-  const [items, setItems] = useState<Product[]>([]);
+  const [liveItems, setLiveItems] = useState<Product[]>([]);
+  const [previews, setPreviews] = useState<Product[]>([]);
+  const [liveCatalog, setLiveCatalog] = useState<Product[]>([]);
   const [limitations, setLimitations] = useState<string[]>([]);
-  const [recommendationMode, setRecommendationMode] = useState("");
+  const [fetchedAt, setFetchedAt] = useState<string | null>(null);
+  const [cached, setCached] = useState(false);
+  const [stale, setStale] = useState(false);
   const [limit, setLimit] = useState(5);
   const [loading, setLoading] = useState(false);
+  const [searchingLive, setSearchingLive] = useState(false);
   const [feedError, setFeedError] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -469,6 +522,8 @@ function Portal() {
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState("");
   const [catalogError, setCatalogError] = useState("");
+  const [browseTab, setBrowseTab] = useState<"live" | "demo">("live");
+  const [includeUnknownCondition, setIncludeUnknownCondition] = useState(true);
   const currentUserId = useRef(user?.id);
   const recommendationRequest = useRef(0);
   currentUserId.current = user?.id;
@@ -478,9 +533,9 @@ function Portal() {
     let active = true;
     if (!isLoaded) return;
     recommendationRequest.current += 1;
-    if (!isSignedIn || !user) { setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountStatus(undefined); setCatalog([]); setItems([]); setHistory([]); setAccountLoading(false); setLocation("/", { replace: true }); return; }
+    if (!isSignedIn || !user) { setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountStatus(undefined); setDemoCatalog([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setHistory([]); setAccountLoading(false); setLocation("/", { replace: true }); return; }
     setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountLoading(true); setAccountError(""); setAccountStatus(undefined);
-    setCatalog([]); setItems([]); setLimitations([]); setRecommendationMode(""); setHistory([]); setFeedError(""); setCatalogError(""); setImageError("");
+    setDemoCatalog([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setLimitations([]); setFetchedAt(null); setCached(false); setStale(false); setHistory([]); setFeedError(""); setCatalogError(""); setImageError("");
     api.me().then(result => {
       if (!active || currentUserId.current !== user.id) return;
       setAccount(result); setProfile(result.profile); setAccountOwner(user.id); setAccountLoading(false);
@@ -505,20 +560,39 @@ function Portal() {
     const ownerId = user?.id;
     setLoading(true); setFeedError("");
     try {
-      const result = await api.recommendations();
+      const result = await api.discovery();
       if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
-      setItems(result.items); setLimit(result.limit); setLimitations(result.limitations || []); setRecommendationMode(result.mode);
+      setLiveItems(result.items); setPreviews(result.previews); setLiveCatalog(result.catalog);
+      setLimit(result.limit); setLimitations(result.limitations || []); setFetchedAt(result.fetchedAt);
+      setCached(result.cached); setStale(result.stale);
     } catch (reason) {
       if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
-      setFeedError(reason instanceof Error ? reason.message : "Recommendations unavailable. Refresh to retry.");
+      setFeedError(reason instanceof Error ? reason.message : "Your discovery selection couldn’t be loaded.");
       if (errorStatus(reason) === 403) setLocation("/onboarding", { replace: true });
     } finally { if (recommendationRequest.current === requestId && currentUserId.current === ownerId) setLoading(false); }
+  };
+  const searchLive = async () => {
+    if (searchingLive || loading) return;
+    const requestId = ++recommendationRequest.current;
+    const ownerId = user?.id;
+    setSearchingLive(true); setFeedError("");
+    try {
+      const result = await api.searchDiscovery();
+      if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
+      setLiveItems(result.items); setPreviews(result.previews); setLiveCatalog(result.catalog);
+      setLimit(result.limit); setLimitations(result.limitations || []); setFetchedAt(result.fetchedAt);
+      setCached(result.cached); setStale(result.stale);
+    } catch (reason) {
+      if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
+      setStale(true);
+      setFeedError(reason instanceof Error ? reason.message : "Live search failed. Your previous results are still shown.");
+    } finally { if (currentUserId.current === ownerId) setSearchingLive(false); }
   };
   useEffect(() => {
     if (!account || !account.onboardingComplete) return;
     const ownerId = user?.id;
     setCatalogLoading(true);
-    api.catalog().then(result => { if (currentUserId.current === ownerId) setCatalog(result); }).catch(reason => { if (currentUserId.current === ownerId) setCatalogError(reason instanceof Error ? reason.message : "Catalog unavailable. Refresh to retry."); }).finally(() => { if (currentUserId.current === ownerId) setCatalogLoading(false); });
+    api.catalog().then(result => { if (currentUserId.current === ownerId) setDemoCatalog(result); }).catch(reason => { if (currentUserId.current === ownerId) setCatalogError(reason instanceof Error ? reason.message : "Fictional demo catalog unavailable."); }).finally(() => { if (currentUserId.current === ownerId) setCatalogLoading(false); });
     loadDiscover();
   // Account readiness/user identity changes only; profile edits are persisted before recommendations refresh.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -526,11 +600,13 @@ function Portal() {
 
   const choose = (next: string) => { setSearch(""); setCategory("All"); setCondition("All"); setLocation(next); };
   const refreshFeed = async () => {
+    if (page === "Discover") return searchLive();
+    if (page === "Browse catalog" && browseTab === "live") return loadDiscover();
     if (page === "Browse catalog" || page === "Saved deals") {
       setCatalogError(""); setCatalogLoading(true);
-      try { setCatalog(await api.catalog()); } catch (reason) { setCatalogError(reason instanceof Error ? reason.message : "Catalog unavailable."); }
+      try { setDemoCatalog(await api.catalog()); } catch (reason) { setCatalogError(reason instanceof Error ? reason.message : "Fictional demo catalog unavailable."); }
       finally { setCatalogLoading(false); }
-    } else await loadDiscover();
+    }
   };
   const saveItem = async (productId: string) => {
     if (!account) return;
@@ -583,35 +659,63 @@ function Portal() {
     <div><Onboarding account={account} setAccount={setAccount} profile={profile} setProfile={setProfile} email={account.email} imageUrl={user.imageUrl || account.imageUrl} imageError={imageError} onImageUpload={uploadImage} imageBusy={imageBusy} isProfile /></div>
   </div>;
 
-  const source = page === "Saved deals" ? catalog.filter(product => account.saved.includes(product.id)) : page === "Browse catalog" ? catalog : items;
-  const shown = source.filter(product => (category === "All" || product.category === category) && (condition === "All" || product.condition === condition) && `${product.title} ${product.brand} ${product.style}`.toLowerCase().includes(search.toLowerCase()));
+  const unknownCondition = (product: Product) => !product.condition || ["unknown", "unverified"].includes(product.condition.toLowerCase());
+  const matches = (product: Product) => (includeUnknownCondition || !unknownCondition(product)) &&
+    (category === "All" || product.category === category) &&
+    (condition === "All" || (condition === "Unknown" ? unknownCondition(product) : product.condition === condition)) &&
+    `${product.title} ${product.brand} ${product.style}`.toLowerCase().includes(search.toLowerCase());
+  const discoverShown = liveItems.filter(matches);
+  const previewShown = previews.filter(matches);
+  const browseVerifiedShown = liveItems.filter(matches);
+  const browsePreviewShown = previews.filter(matches);
+  const browseDemoShown = demoCatalog.filter(matches);
+  const savedProducts = [...liveCatalog, ...demoCatalog].map(product => ({
+    ...product,
+    synthetic: product.synthetic === true || demoCatalog.some(demo => demo.id === product.id),
+  })).filter((product, index, all) => account.saved.includes(product.id) && all.findIndex(item => item.id === product.id) === index);
+  const savedShown = savedProducts.filter(matches);
   return <div className="layout">
     <Sidebar page={page} account={account} choose={choose} signOut={signOut} />
     <main>
       <header><span>THE DAILY EDIT / {page.toUpperCase()}</span><span className="pill">{account.membership} · CAD</span></header>
-      <h1>{page === "Discover" ? "Discover your next find." : page === "Saved deals" ? "Your saved finds." : page === "Browse catalog" ? "Explore the sample catalog." : "Make it yours."}</h1>
-      <p className="subtitle">{page === "Discover" ? "A considered selection of new and secondhand fashion, matched to your preferences." : page === "Saved deals" ? "A personal shortlist, saved to your account." : "Explore fictional products for testing your shopping experience."}</p>
-      {page !== "My Profile" && <div className="notice"><strong>Demo catalog — not live offers.</strong> Prices, brands, availability and illustrations are fictional. No daily scheduler or AI service is connected.</div>}
-      {page === "Discover" && <div className="summary"><div><strong>{loading ? "…" : `${items.length} / ${limit}`}</strong><small>Qualifying recommendations{recommendationMode ? ` · ${recommendationMode}` : ""}</small></div><div><strong>CAD {profile.maxBudget}</strong><small>Maximum per item · hard limit</small></div><div><strong>CAD {profile.budget}</strong><small>Flexible budget guide</small></div><button className="primary" onClick={() => choose("/profile")}>Edit My Profile</button></div>}
+      <h1>{page === "Discover" ? "Discover your next find." : page === "Saved deals" ? "Your saved finds." : page === "Browse catalog" ? "Explore fashion finds." : "Make it yours."}</h1>
+      <p className="subtitle">{page === "Discover" ? "A considered selection shaped by your preferences. Searching live products happens only when you ask." : page === "Saved deals" ? "A personal shortlist, saved to your account, with each find’s source clearly noted." : "Review your current live edit alongside a separate fictional demo catalog."}</p>
+      {page === "Discover" && <div className="summary"><div><strong>{loading ? "…" : `${liveItems.length + previews.length} / ${limit}`}</strong><small>Current live shortlist · {account.membership}</small></div><div><strong>CAD {profile.maxBudget}</strong><small>Maximum per item · only verified results qualify</small></div><div><strong>CAD {profile.budget}</strong><small>Flexible budget guide</small></div><button className="primary" onClick={() => choose("/profile")}>Edit My Profile</button></div>}
       {page === "Discover" && limitations.length > 0 && <div className="notice"><strong>About this edit</strong><ul>{limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}
-      {(page === "Browse catalog" || page === "Saved deals") && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry</button></p>}
-      {page === "Discover" && feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={refreshFeed}>Retry</button></p>}
+      {page === "Discover" && <div className="live-status"><span>{stale ? "Showing previous results · stale" : cached ? "Showing cached live results" : fetchedAt ? "Live results" : "No live search yet"}</span>{fetchedAt && <span>Last fetched {new Date(fetchedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>}</div>}
+      {(page === "Browse catalog" || page === "Saved deals") && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry demo catalog</button></p>}
+      {feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={loadDiscover}>Reload saved selection</button>{page === "Discover" && <button className="inline-link" onClick={searchLive} disabled={searchingLive}>Retry live search</button>}</p>}
       {(page === "Discover" || page === "Browse catalog" || page === "Saved deals") && <div className="filters">
         <input aria-label="Search products" placeholder="Search products or styles…" value={search} onChange={e => setSearch(e.target.value)} />
         <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>{["All", ...categories].map(value => <option key={value}>{value}</option>)}</select>
-        <div className="chips">{["All", "New", "Secondhand"].map(value => <button key={value} aria-pressed={condition === value} className={condition === value ? "selected" : ""} onClick={() => setCondition(value)}>{value}</button>)}</div>
-        <button className="secondary" onClick={refreshFeed}>Refresh</button>
+        <div className="chips">{["All", "New", "Secondhand", ...(includeUnknownCondition ? ["Unknown"] : [])].map(value => <button type="button" key={value} aria-pressed={condition === value} className={condition === value ? "selected" : ""} onClick={() => setCondition(value)}>{value}</button>)}</div>
+        {page === "Discover" && <button className="primary" type="button" onClick={searchLive} disabled={loading || searchingLive}>{loading ? "Loading selection…" : searchingLive ? "Searching live products…" : "Search live products"}</button>}
+        {page === "Browse catalog" && <button className="secondary" type="button" onClick={() => { setBrowseTab(browseTab === "live" ? "demo" : "live"); setCondition("All"); }}>{browseTab === "live" ? "View fictional demo catalog" : "View live results"}</button>}
+        {(page === "Browse catalog" || page === "Saved deals") && <button className="secondary" type="button" onClick={refreshFeed} disabled={catalogLoading || loading}>{catalogLoading || loading ? "Loading…" : page === "Browse catalog" && browseTab === "live" ? "Reload saved selection" : "Refresh demo catalog"}</button>}
       </div>}
+      {page === "Discover" && <label className="unknown-toggle"><input type="checkbox" checked={includeUnknownCondition} onChange={e => { setIncludeUnknownCondition(e.target.checked); if (!e.target.checked && condition === "Unknown") setCondition("All"); }} /> Include items with unknown condition</label>}
+      {page === "Browse catalog" && <div className="browse-mode"><strong>{browseTab === "live" ? "Live results" : "Fictional demo catalog"}</strong><span>{browseTab === "live" ? "Current search only; historical results are not added to this list." : "Illustrative fixtures only — not retailer offers."}</span></div>}
       {history.length > 0 && <button className="undo" onClick={undoFeedback}>Undo last feedback</button>}
-      {page === "Discover" && loading || (page === "Browse catalog" || page === "Saved deals") && catalogLoading ? <div className="skeleton" role="status" aria-label={page === "Discover" ? "Loading recommendations" : "Loading catalog"} /> :
-        (page === "Browse catalog" || page === "Saved deals") && catalog.length === 0 && catalogError ? null :
-          shown.length === 0 ? <div className="empty"><strong>{page === "Saved deals" ? "No finds saved yet." : "No matching products."}</strong><p>{page === "Saved deals" ? "Save a piece from Discover or Browse and it will be waiting here." : "Try adjusting your preferences or filters."}</p></div> :
-            <section className="products" aria-label="Products">{shown.map(product => <article key={product.id}>
-              <div className="image-wrap"><ProductArt p={product} /><span className="condition">{product.condition}</span><button className="heart" aria-label={account.saved.includes(product.id) ? `Unsave ${product.title}` : `Save ${product.title}`} aria-pressed={account.saved.includes(product.id)} onClick={() => saveItem(product.id)}><Icon name="heart" /></button></div>
-              <div className="product-content"><small>{product.brand} · {product.style}</small><h2>{product.title}</h2><strong className="price">CAD {product.price.toFixed(2)}</strong><p className="evidence">No verifiable price comparison</p>{product.explanation && <p className="match">{product.explanation}</p>}<p className="meta">{product.sizeStatus || `Sample sizes: ${product.sizes?.join(", ") || "Unknown"}`}<br />{product.source} · fixture {product.updatedAt.slice(0, 10)}</p>
-                <div className="actions"><button aria-pressed={account.feedback[product.id] === "like"} onClick={() => respond(product.id, "like")}>Interested</button><button aria-pressed={account.feedback[product.id] === "hide"} onClick={() => respond(product.id, "hide")}>Not my style</button><button aria-pressed={account.feedback[product.id] === "own"} onClick={() => respond(product.id, "own")}>Already own</button></div>
-              </div>
-            </article>)}</section>}
+      {page === "Discover" && loading ? <div className="skeleton" role="status" aria-label="Loading your live selection" /> :
+        page === "Browse catalog" && catalogLoading && browseTab === "demo" ? <div className="skeleton" role="status" aria-label="Loading demo catalog" /> :
+        page === "Discover" ? <div className="discovery-sections">
+          <section className="result-section"><div className="section-heading"><div><span className="eyebrow">VERIFIED SHORTLIST</span><h2>Within your CAD maximum</h2></div><span>{discoverShown.length} results</span></div>
+            {discoverShown.length ? <section className="products" aria-label="Verified CAD live products">{discoverShown.map(product => <ProductCard key={product.id} product={product} verifiedCad saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}</section>
+              : !previews.length && !liveItems.length && !feedError ? <div className="empty discovery-empty"><strong>{fetchedAt ? "No matching products in this edit." : "Your edit is ready when you are."}</strong><p>{fetchedAt ? "Try adjusting your saved preferences or filters. No fictional products have been substituted." : "Start one live search to see products matched to your saved preferences. Shopping terms are sent to Serper only when you press the button; your identity and exact location are not shared."}</p><button className="primary" type="button" onClick={searchLive} disabled={searchingLive}>{searchingLive ? "Searching live products…" : "Search live products"}</button></div>
+                : <div className="empty"><strong>No verified-CAD items in this edit.</strong><p>Unconfirmed prices are kept separate below and aren’t checked against your maximum.</p></div>}
+          </section>
+          {previewShown.length > 0 && <section className="result-section preview-section"><div className="section-heading"><div><span className="eyebrow">CURRENCY UNCONFIRMED</span><h2>Price previews · not budget checked</h2></div><span>{previewShown.length} previews</span></div><p className="section-note">These provider-reported prices may use another currency. They are not represented as CAD or approved against your spending limit.</p><section className="products" aria-label="Unconfirmed currency previews">{previewShown.map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}</section></section>}
+        </div> :
+        page === "Browse catalog" ? browseTab === "live"
+          ? browseVerifiedShown.length || browsePreviewShown.length ? <div className="discovery-sections">
+            {browseVerifiedShown.length > 0 && <section className="result-section"><div className="section-heading"><div><span className="eyebrow">VERIFIED SHORTLIST</span><h2>Within your CAD maximum</h2></div><span>{browseVerifiedShown.length} results</span></div><section className="products" aria-label="Verified CAD live products">{browseVerifiedShown.map(product => <ProductCard key={product.id} product={product} verifiedCad saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}</section></section>}
+            {browsePreviewShown.length > 0 && <section className="result-section preview-section"><div className="section-heading"><div><span className="eyebrow">CURRENCY UNCONFIRMED</span><h2>Price previews · not budget checked</h2></div><span>{browsePreviewShown.length} previews</span></div><p className="section-note">Provider-reported prices are not represented as CAD or checked against your spending limit.</p><section className="products" aria-label="Unconfirmed currency previews">{browsePreviewShown.map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}</section></section>}
+          </div>
+            : <div className="empty"><strong>No current live results.</strong><p>Run a search from Discover. Browse shows only that current shortlist, not your historical catalog.</p><button className="secondary" onClick={() => choose("/dashboard")}>Go to Discover</button></div>
+          : browseDemoShown.length ? <section className="products" aria-label="Fictional demo catalog">{browseDemoShown.map(product => <ProductCard key={product.id} product={product} synthetic saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} />)}</section>
+            : <div className="empty"><strong>No matching demo products.</strong><p>Adjust the filters or refresh the fictional catalog.</p></div>
+        : savedShown.length ? <section className="products" aria-label="Saved finds">{savedShown.map(product => <ProductCard key={product.id} product={product} saved feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={product.synthetic ? null : product.updatedAt} />)}</section>
+          : <div className="empty"><strong>No finds saved yet.</strong><p>Save a live result or a fictional demo item and it will be waiting here, with its source clearly labelled.</p></div>}
     </main>
   </div>;
 }

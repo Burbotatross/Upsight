@@ -74,6 +74,9 @@ try {
   await page.getByRole('checkbox').check();
   await page.getByRole('button',{name:'Confirm my profile',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Search live products',exact:true}).first()).toBeVisible();
+  await page.getByRole('button',{name:'Browse catalog',exact:true}).click();
+  await page.getByRole('button',{name:'View fictional demo catalog',exact:true}).click();
   await expect(page.locator('.products article').first()).toBeVisible();
   let account=await (await page.request.get(base+'/api/me')).json();
   assert.equal(account.membership,'Free');assert.equal(account.profile.maxBudget,80);assert.ok(account.onboardingComplete);
@@ -85,7 +88,8 @@ try {
   await page.getByRole('button',{name:'Saved deals',exact:false}).click();
   await expect(page.locator('.products article')).toHaveCount(1);
   await page.reload();await expect(page.locator('.products article')).toHaveCount(1);
-  await page.getByRole('button',{name:'Discover',exact:true}).click();
+  await page.getByRole('button',{name:'Browse catalog',exact:true}).click();
+  if(await page.getByRole('button',{name:'View fictional demo catalog',exact:true}).count())await page.getByRole('button',{name:'View fictional demo catalog',exact:true}).click();
   await page.getByRole('button',{name:'Not my style',exact:true}).first().click();
   await expect(page.getByRole('button',{name:'Undo last feedback'})).toBeVisible();
   await page.getByRole('button',{name:'Undo last feedback'}).click();

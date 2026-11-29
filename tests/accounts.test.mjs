@@ -6,6 +6,7 @@ import {createAccountRouter} from '../server/account-routes.mjs';
 import {profileDefaults,profileSchema,assertComplete,recommendationProfile} from '../server/profile.mjs';
 import {rank} from '../server/ranking.mjs';
 import {catalog} from '../server/catalog.mjs';
+import {normalizeProducts} from '../server/discovery-products.mjs';
 
 test('profile validation rejects invalid fields, injected entitlement and fabricated coordinates',()=>{
   const profile=structuredClone(profileDefaults);
@@ -93,11 +94,21 @@ test('development PostgreSQL keeps two accounts isolated and persists profile/sa
     const recommendations=await call(a,'/recommendations','POST',{profile:{budget:99999,plan:'Premium'},userId:b});
     assert.equal(recommendations.status,200);assert.equal(recommendations.data.limit,5);
     assert.ok(recommendations.data.items.every(x=>x.price<=65));
+    // Server-owned live snapshots stay private and survive an expired search cache.
+    const live=normalizeProducts([{title:'Cotton shirt',source:'Canadian retailer',price:'$20.00',link:'https://www.google.com/search?ibp=oshop&q=shirt'}]);
+    await pool.query(`INSERT INTO upsight_discovery(user_id,products,cached_items,fetched_at)
+      VALUES($1,$2::jsonb,$2::jsonb,now()-interval '2 hours')`,[a,JSON.stringify(live)]);
+    assert.equal((await call(a,`/saved/${live[0].id}`,'PUT',{saved:true})).status,200);
+    assert.equal((await call(b,`/saved/${live[0].id}`,'PUT',{saved:true})).status,404);
+    assert.equal((await call(b,'/feedback','PUT',{feedback:{[live[0].id]:'like'}})).status,400);
+    assert.ok((await call(a,'/discovery')).data.catalog.some(x=>x.id===live[0].id));
+    assert.ok(!(await call(b,'/me')).data.saved.includes(live[0].id));
     await pool.query("UPDATE upsight_accounts SET membership='Premium' WHERE user_id=$1",[a]);
     assert.equal((await call(a,'/recommendations','POST',{profile:{plan:'Free'}})).data.limit,25);
     assert.equal((await call(a,'/me','DELETE',{confirmation:'no'})).status,400);
     assert.equal((await call(a,'/me','DELETE',{confirmation:'DELETE'})).status,200);
     assert.ok(deleted.includes(a));assert.equal(await findAccount(a),undefined);assert.ok(await findAccount(b));
+    assert.equal((await pool.query('SELECT user_id FROM upsight_discovery WHERE user_id=$1',[a])).rowCount,0);
     failProviderDeletion=true;
     assert.equal((await call(b,'/me','DELETE',{confirmation:'DELETE'})).status,503);
     assert.deepEqual((await findAccount(b)).profile,{});

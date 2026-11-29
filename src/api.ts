@@ -17,6 +17,10 @@ async function request<T>(path: string, init: RequestInit = {}, fallback = "Some
 }
 
 export const api = {
+  discovery: () => request<import("./types").DiscoveryResponse>("/api/discovery"),
+  searchDiscovery: () => request<import("./types").DiscoveryResponse>("/api/discovery/search", {
+    method: "POST", body: JSON.stringify({}),
+  }, "Live search is unavailable. Please try again."),
   me: () => request<Account>("/api/me", {}, "We couldn’t load your account. Refresh to try again."),
   saveProfile: (profile: Profile, step: number, options?: { complete?: boolean; consent?: boolean }) =>
     request<Account>("/api/me", { method: "PUT", body: JSON.stringify({ profile, step, ...options }) }, "Your changes couldn’t be saved."),

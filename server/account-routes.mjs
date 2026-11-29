@@ -4,13 +4,14 @@ import {catalog} from './catalog.mjs';
 import {rank} from './ranking.mjs';
 import {profileDefaults,profileUpdateSchema,assertComplete,recommendationProfile,accountView} from './profile.mjs';
 import {findLocations,nearbyLocations,validateLocation} from './locations.mjs';
+import {createDiscoveryService} from './discovery-service.mjs';
 
 const productIds=new Set(catalog.map(x=>x.id));
-const feedbackSchema=z.record(z.string().refine(id=>productIds.has(id),'Unknown product'),z.enum(['like','hide','own']));
+const feedbackSchema=z.record(z.string().max(80),z.enum(['like','hide','own']));
 export const asyncRoute=handler=>(req,res,next)=>Promise.resolve(handler(req,res,next)).catch(next);
 
 // Injected dependencies keep authorization and persistence testable without an auth bypass.
-export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,findAccount}) {
+export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,findAccount,discovery=createDiscoveryService({pool})}) {
   const router=Router();
   router.use((req,res,next)=>{
     const auth=getAuth(req);
@@ -83,8 +84,9 @@ export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,find
       limitations:['Synthetic products have no verified pickup, shipping, local inventory, distance, or secondhand condition detail. These preferences are saved for future authorized sources; no local availability is claimed.']});
   }));
   router.put('/saved/:id',requireAccount,asyncRoute(async(req,res)=>{
-    if(!productIds.has(req.params.id))return res.status(404).json({error:'Product not found.'});
+    if(!productIds.has(req.params.id)&&!await discovery.knownProduct(req.userId,req.params.id))return res.status(404).json({error:'Product not found in your discoveries.'});
     const {saved}=z.object({saved:z.boolean()}).strict().parse(req.body);
+    if(saved&&!req.account.saved.includes(req.params.id)&&req.account.saved.length>=200)return res.status(409).json({error:'Your shortlist is full. Unsave an item before saving another.'});
     const {rows}=await pool.query(`UPDATE upsight_accounts SET saved=
       CASE WHEN $3 THEN CASE WHEN saved ? $2 THEN saved ELSE saved || to_jsonb($2::text) END
       ELSE saved - $2 END, updated_at=now() WHERE user_id=$1 AND status='active' RETURNING saved`,
@@ -94,10 +96,25 @@ export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,find
   }));
   router.put('/feedback',requireAccount,asyncRoute(async(req,res)=>{
     const {feedback}=z.object({feedback:feedbackSchema}).strict().parse(req.body);
+    if(Object.keys(feedback).length>500)return res.status(400).json({error:'Too many feedback entries.'});
+    for(const id of Object.keys(feedback)) {
+      if(!productIds.has(id)&&!Object.hasOwn(req.account.feedback,id)&&!await discovery.knownProduct(req.userId,id))return res.status(400).json({error:'Unknown product in feedback.'});
+    }
     const {rows}=await pool.query(`UPDATE upsight_accounts SET feedback=$2::jsonb,updated_at=now()
       WHERE user_id=$1 AND status='active' RETURNING feedback`,[req.userId,JSON.stringify(feedback)]);
     if(!rows[0])return res.status(409).json({error:'Account is no longer available.'});
     res.json(rows[0]);
+  }));
+  const requireDiscovery=(req,res,next)=>{
+    if(!req.account.onboarding_complete)return res.status(403).json({error:'Confirm your shopping profile first.'});
+    next();
+  };
+  router.get('/discovery',requireAccount,requireDiscovery,asyncRoute(async(req,res)=>{
+    res.json(await discovery.read(req.account));
+  }));
+  router.post('/discovery/search',requireAccount,requireDiscovery,asyncRoute(async(req,res)=>{
+    z.object({}).strict().parse(req.body);
+    res.json(await discovery.search(req.account));
   }));
   router.delete('/me',asyncRoute(async(req,res)=>{
     z.object({confirmation:z.literal('DELETE')}).strict().parse(req.body);
@@ -105,6 +122,7 @@ export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,find
     await pool.query(`UPDATE upsight_accounts SET profile='{}'::jsonb,saved='[]'::jsonb,
       feedback='{}'::jsonb,consent_at=NULL,consent_version=NULL,onboarding_complete=false,
       onboarding_step=0,status='deletion_pending',updated_at=now() WHERE user_id=$1`,[req.userId]);
+    await pool.query('DELETE FROM upsight_discovery WHERE user_id=$1',[req.userId]);
     try {await clerkClient.users.deleteUser(req.userId);}
     catch(error) {
       if(error.status!==404)return res.status(503).json({error:'Shopping data was removed, but authentication deletion could not finish. Please retry account deletion.'});

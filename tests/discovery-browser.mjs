@@ -1,0 +1,86 @@
+// Opt-in real provider/browser smoke test: one uncached Serper search, never purchases credits.
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {randomBytes} from 'node:crypto';
+import {chromium,expect} from '@playwright/test';
+import {clerkSetup,setupClerkTestingToken,clerk} from '@clerk/testing/playwright';
+import {clerkClient} from '@clerk/express';
+import {pool,ensureAccount} from '../server/db.mjs';
+import {profileDefaults} from '../server/profile.mjs';
+if(process.env.RUN_LIVE_DISCOVERY_TEST!=='1')throw Error('Set RUN_LIVE_DISCOVERY_TEST=1 for the bounded real-provider test.');
+const base=`https://${process.env.REPLIT_DEV_DOMAIN}`,created=[];
+await mkdir('generated-artifacts',{recursive:true});
+await clerkSetup();
+const browser=await chromium.launch({executablePath:'/repl/tools/bin/chromium',headless:true,args:['--no-sandbox']});
+let page;
+const errors=[];
+try {
+  const email=`upsight-discovery-${Date.now()}+clerk_test@example.com`;
+  const user=await clerkClient.users.createUser({emailAddress:[email],password:`Up-${randomBytes(18).toString('hex')}!`});
+  created.push(user.id);
+  await ensureAccount(user.id);
+  const profile={...profileDefaults,firstName:'Test',displayName:'Discovery tester',locationId:'FEUZB',city:'Toronto',province:'Ontario',
+    latitude:43.7,longitude:-79.4,preferredBrands:['Uniqlo'],categories:['Tops'],maxBudget:100,budget:50,productTypes:['new']};
+  await pool.query("UPDATE upsight_accounts SET profile=$2::jsonb,onboarding_complete=true,consent_at=now() WHERE user_id=$1",[user.id,JSON.stringify(profile)]);
+  const context=await browser.newContext({viewport:{width:1280,height:900}});
+  page=await context.newPage();page.setDefaultTimeout(25000);
+  page.on('pageerror',e=>errors.push(e.message));
+  let searchRequests=0;
+  page.on('request',r=>{if(r.url().endsWith('/api/discovery/search'))searchRequests++;});
+  await setupClerkTestingToken({page});
+  await page.goto(base+'/sign-in');await clerk.signIn({page,emailAddress:email});await page.goto(base+'/dashboard');
+  await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
+  await expect(page.getByText('Your edit is ready when you are.')).toBeVisible();
+  assert.equal(searchRequests,0,'Initial load must not search');
+  const searchResult=page.waitForResponse(r=>r.url().endsWith('/api/discovery/search'));
+  await page.getByRole('button',{name:'Search live products',exact:true}).first().click();
+  const response=await searchResult;
+  assert.equal(response.status(),200);
+  const first=await response.json();
+  assert.equal(first.cached,false);assert.equal(first.mode,'live-demonstrator');
+  assert.ok(first.items.length+first.previews.length>0,'Real provider must return demonstrable matches');
+  assert.ok(first.items.length+first.previews.length<=5);
+  assert.ok(first.previews.every(x=>x.currency===null&&!x.budgetVerified));
+  await expect(page.locator('.products article').first()).toBeVisible();
+  await expect(page.getByRole('link',{name:'Open Google Shopping'}).first()).toBeVisible();
+  assert.ok((await page.locator('.live-product-image').first().getAttribute('src')).startsWith('https://'));
+  const firstId=[...first.items,...first.previews][0].id;
+  await page.locator('.heart').first().click();
+  await expect(page.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
+  await page.getByRole('button',{name:'Saved deals',exact:false}).click();
+  await expect(page.locator('.products article')).toHaveCount(1);
+  await page.reload();await expect(page.locator('.products article')).toHaveCount(1);
+  assert.equal(searchRequests,1,'Save/navigation/reload must not search');
+  await page.getByRole('button',{name:'Discover',exact:true}).click();
+  await expect(page.locator('.products article').first()).toBeVisible();
+  await page.getByRole('button',{name:'Not my style',exact:true}).first().click();
+  await expect(page.getByRole('button',{name:'Undo last feedback'})).toBeVisible();
+  await page.getByRole('button',{name:'Undo last feedback'}).click();
+  await expect(page.getByRole('button',{name:'Undo last feedback'})).toHaveCount(0);
+  assert.equal(searchRequests,1,'Feedback and undo must not search');
+  const cachedResult=page.waitForResponse(r=>r.url().endsWith('/api/discovery/search'));
+  await page.getByRole('button',{name:'Search live products',exact:true}).first().click();
+  assert.equal((await (await cachedResult).json()).cached,true);
+  const saved=await (await page.request.get(base+'/api/me')).json();
+  assert.ok(saved.saved.includes(firstId));
+  await page.screenshot({path:'generated-artifacts/discovery-desktop.jpg',fullPage:true});
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Mobile must not overflow');
+  await page.screenshot({path:'generated-artifacts/discovery-mobile.jpg',fullPage:true});
+  const freshContext=await browser.newContext();const fresh=await freshContext.newPage();
+  await setupClerkTestingToken({page:fresh});await fresh.goto(base+'/sign-in');
+  await clerk.signIn({page:fresh,emailAddress:email});await fresh.goto(base+'/saved');
+  await expect(fresh.locator('.products article')).toHaveCount(1);
+  await page.getByRole('button',{name:'Saved deals',exact:false}).click();
+  await expect(page.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
+  await page.locator('.heart').first().click();
+  await expect(page.locator('.products article')).toHaveCount(0);
+  assert.deepEqual(errors,[]);
+  console.log(JSON.stringify({status:'PASS',genuineResults:first.items.length+first.previews.length,verifiedCAD:first.items.length,unverifiedPreviews:first.previews.length,checks:['explicit click only','real images and Google labels','saved reload/fresh session','feedback and undo','cached repeat search','unsave','mobile layout']}));
+} catch(e) {
+  if(page)await page.screenshot({path:'generated-artifacts/discovery-browser-failure.jpg',fullPage:true}).catch(()=>{});
+  console.error('Live discovery browser check failed:',e.message);process.exitCode=1;
+} finally {
+  for(const id of created){await clerkClient.users.deleteUser(id).catch(()=>{});await pool.query('DELETE FROM upsight_accounts WHERE user_id=$1',[id]);}
+  await browser.close();await pool.end();
+}

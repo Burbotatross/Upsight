@@ -1,8 +1,8 @@
-# Upsight — account and personalization milestone
+# Upsight — personalized discovery demonstrator
 
 Canadian fashion discovery · CAD · **YOUR DAILY CATCH**
 
-Upsight now supports independent accounts through Replit-managed Clerk, resumable onboarding, private PostgreSQL shopping profiles, saved finds, and feedback. **All 180 catalog records, brands, prices, availability, and illustrations remain synthetic fixtures, not live offers.** No external product feeds, scraping, marketplace redirects, payments, AI service, or daily scheduler is connected.
+Upsight supports independent accounts through Replit-managed Clerk, resumable onboarding, private PostgreSQL shopping profiles, saved finds, and feedback. Discover now offers **user-triggered Serper shopping searches**. Its genuine search results are separate from the **180 fictional fixtures** still available in Browse's demo catalog. There is no scheduler, retailer scraping, payment processing, or AI product generation.
 
 ## Running on Replit
 
@@ -10,6 +10,7 @@ Upsight now supports independent accounts through Replit-managed Clerk, resumabl
 - Click **Run**, or run `npm run dev`. Express and Vite share port **5000**.
 - Production: `npm run build`, then `npm start`.
 - The managed Clerk keys and PostgreSQL connection are supplied through Replit's environment. Never copy secret values into code.
+- Live search uses the server-only `SERPER_API_KEY` secret. A missing or invalid key produces an explicit error, not synthetic fallback.
 - The development database schema is defined in `server/schema.sql` and has been applied to the development database. There is no schema-changing startup script. Replit's Publish flow applies development schema changes to its managed production database.
 - Development and production Clerk users are separate; development test accounts do not become production accounts.
 
@@ -27,7 +28,8 @@ New verified users enter six-step onboarding: personal details, validated Canadi
 - Profiles, onboarding status, consent, membership, saved IDs, and feedback live in `upsight_accounts`, keyed by the Clerk identifier. No authentication passwords are stored in PostgreSQL.
 - Every private read and write is scoped to the authenticated user. Cross-origin browser mutations are rejected.
 - Previous anonymous local-storage data is not silently imported into accounts, to avoid mixing people using the same browser.
-- New accounts default to **Free**. Membership is server-owned; Free returns up to 5 qualifying recommendations, Premium up to 25. There is no demo plan switch or payment processing.
+- New accounts default to **Free**. Membership is server-owned; the combined verified-plus-preview shortlist is capped at 5 for Free and 25 for Premium. There is no demo plan switch or payment processing.
+- Private search caches and saved product snapshots live in `upsight_discovery` and are erased on account deletion. The non-personal `upsight_discovery_budget` counter survives account deletion and restarts.
 - Profile pictures and authentication email are managed by Clerk. A profile's email is the verified primary account email.
 
 ## Location and ranking
@@ -38,6 +40,18 @@ Maximum spending, excluded brands, known sizes, and chosen new/secondhand source
 
 The synthetic catalog has **no verified pickup, shipping coverage, seller distance, physical stock, or secondhand condition grade**. These preferences are stored for future authorized sources but cannot honestly filter current fixtures by location, radius, delivery, or condition grade. The dashboard states this limitation; it does not fabricate distances or exclude online products based on a local radius.
 
+## Live Serper demonstrator
+
+- Click **Search live products** in Discover to search using saved shopping preferences. Page loads, profile updates, Browse/Saved reloads, saves, and feedback do not call Serper.
+- Results are cached per account/query for 30 minutes. Concurrent clicks are deduplicated; uncached searches have a 30-second cooldown, a five-request/account/UTC-day limit, and a persistent 50-request demonstrator-wide cap. Provider failures conservatively count toward these limits. There is no automatic top-up or reset.
+- Only shopping terms and broad Canada targeting are sent to Serper, not the account identifier, name, email, city, postal code, or precise coordinates.
+- Canadian targeting is not proof of CAD currency. Explicit CAD prices within the maximum qualify for the verified shortlist. Ambiguous `$` prices are separate **unverified previews**, never presented as CAD-budget-approved. Preview numeric prices above the maximum are conservatively omitted; this is not currency conversion. USD and other explicitly foreign currencies are excluded.
+- Blocked brands are excluded using observed title/source evidence; with exclusions active, products whose brand cannot be resolved are omitted rather than claimed compliant.
+- Google Shopping links are explicitly labelled **Open Google Shopping**, as approved for the demonstrator. Only an actual retailer URL is labelled **View retailer product**.
+- Images, titles, prices, and sources come from the provider; missing data remains unknown. Fit, size availability, local stock, delivery, tax, and price freshness are not guaranteed.
+- Saved live snapshots persist across cache expiry and sessions. Their historical prices and matches are not represented as current offers. The fictional Browse catalog stays distinctly labelled.
+- Public SERP access does not grant ownership of retailer images or guarantee suitability for production reuse; check provider terms and content rights before expanding beyond demonstration.
+
 ## Verification
 
 ```sh
@@ -45,6 +59,8 @@ npm test
 RUN_DB_TESTS=1 npm test
 npm run build
 RUN_AUTH_TESTS=1 node tests/browser-smoke.mjs
+# One genuine uncached provider call; only run deliberately with free credits available:
+RUN_LIVE_DISCOVERY_TEST=1 node tests/discovery-browser.mjs
 ```
 
 - Unit/HTTP tests: profile validation, hard/soft ranking preferences, unauthenticated access, and existing ranking behavior.
@@ -53,9 +69,10 @@ RUN_AUTH_TESTS=1 node tests/browser-smoke.mjs
 - Browser tests use Clerk development testing tokens and reserved `+clerk_test` email addresses. Test users and their data are removed afterwards. They do not verify real email delivery or Google OAuth consent.
 - The browser script uses Chromium at `/repl/tools/bin/chromium`; set `CHROMIUM_PATH` if it is elsewhere.
 - Browser output is ignored under `generated-artifacts/`; do not commit cookies, session state, credentials, or test output.
+- Discovery tests cover price/currency evidence, safe links, exclusions, combined limits, caching, deduplication, failures, request caps, and authenticated access. The optional live browser check verifies real products, links, saving across sessions, feedback/undo, free cached repeat searches, and mobile layout.
 
 See `DEVELOPMENT_LOG.md` for the milestone verification record and limitations.
 
 ## Costs and scope
 
-No additional paid service subscription was introduced. Replit-managed authentication and PostgreSQL are used. Published app/database usage can incur Replit charges; no app was published during this milestone. NRCan supplies the public location lookup, and its availability is outside this app's control. No new product or AI integrations were added.
+No provider credits or paid subscription were purchased. Serper shopping currently reports two credits per uncached request; account credit balances and provider pricing can change. The app does not create subscriptions or buy credits. Replit-managed authentication and PostgreSQL are used, and platform usage can incur charges. No app was published during this milestone. NRCan and Serper availability are outside this app's control.

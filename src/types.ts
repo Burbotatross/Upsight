@@ -50,13 +50,33 @@ export type Product = {
   style: string;
   color: string;
   condition: string;
-  price: number;
+  price: number | null;
   source: string;
   updatedAt: string;
   evidence: string;
   sizes: string[] | null;
   explanation?: string;
   sizeStatus?: string;
+  synthetic?: boolean;
+  currency?: string | null;
+  displayPrice?: string;
+  imageUrl?: string | null;
+  productUrl?: string | null;
+  linkKind?: "retailer" | "google-shopping" | "unavailable";
+  budgetVerified?: boolean;
+  score?: number;
+};
+
+export type DiscoveryResponse = {
+  items: Product[];
+  previews: Product[];
+  catalog: Product[];
+  limit: number;
+  mode: "live-demonstrator";
+  limitations: string[];
+  fetchedAt: string | null;
+  cached: boolean;
+  stale: boolean;
 };
 
 export type LocationOption = {

@@ -14,3 +14,20 @@ CREATE TABLE IF NOT EXISTS upsight_accounts (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Per-account cached provider responses and saved product snapshots. No scheduled searches.
+CREATE TABLE IF NOT EXISTS upsight_discovery (
+  user_id text PRIMARY KEY REFERENCES upsight_accounts(user_id) ON DELETE CASCADE,
+  products jsonb NOT NULL DEFAULT '[]'::jsonb,
+  cached_items jsonb NOT NULL DEFAULT '[]'::jsonb,
+  cache_key text,
+  fetched_at timestamptz,
+  last_request_at timestamptz,
+  request_day text,
+  daily_requests integer NOT NULL DEFAULT 0
+);
+-- Lifetime safety cap survives restarts and account deletion; contains no personal data.
+CREATE TABLE IF NOT EXISTS upsight_discovery_budget (
+  id boolean PRIMARY KEY DEFAULT true CHECK (id=true),
+  requests integer NOT NULL DEFAULT 0 CHECK (requests>=0)
+);

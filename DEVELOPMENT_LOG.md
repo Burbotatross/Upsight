@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-11-29 — Serper discovery demonstrator
+
+- Proceeded with the original Serper provider after the user explicitly accepted a demonstrator with clearly labelled Google Shopping links and unconfirmed currency.
+- Added user-triggered Canadian shopping searches, evidence-based ranking, separate CAD-verified results and unverified previews, source images and links, and persistent private saved snapshots.
+- Kept synthetic Browse fixtures separate; preserved branding, accounts, profile controls, Free/Premium caps, saving, feedback, and undo.
+- Added thirty-minute persisted cache, concurrent-click deduplication, daily/account cooldowns, and a persistent fifty-request global demonstrator allowance. No scheduling, purchases, or automatic top-ups.
+- Verification: all **21 unit/HTTP/database checks passed**, production build passed, original account/browser suite passed, and a signed-in live browser check returned **two genuine unconfirmed-currency previews**.
+- The live check verified source images and labelled links, saved finds across reload/fresh sessions, feedback/undo without provider searches, a cached repeat click, unsaving, and mobile overflow checks. Test identities and private rows were removed.
+- Signed-in desktop/mobile screenshots were inspected. The public/unauthenticated preview was also checked.
+- Limitations remain visible: currency, stock, delivery, size, and price freshness are not assumed. No deployment or paid top-up was performed.
+
 ## 2026-11-29 — Accounts and personalization
 
 ### Delivered

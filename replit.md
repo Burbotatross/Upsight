@@ -22,5 +22,7 @@
 - The catalog contains 180 synthetic fixtures, not live offers. Keep labels visible.
 - Location selection uses NRCan's official Canadian geographical data. Do not invent coordinates, listing locations, distances, shipping coverage, or condition grades.
 - Radius, fulfillment and detailed secondhand-condition preferences are saved for future supported feeds; current fixtures cannot substantiate them.
-- Do not connect external product feeds, classifieds search links, unauthorized scraping, payments, or new AI services during this milestone.
+- The user approved a Serper shopping demonstrator after reviewing its limitations. Google Shopping links are allowed only with explicit labels; unknown currency must stay unverified and separate from CAD-budget-verified results.
+- Never run scheduled discovery, add another provider, scrape retailers, connect Facebook Marketplace/Kijiji, introduce payments, or purchase provider credits without separate approval.
+- Opening a page, changing profiles, saving finds and feedback must not initiate provider searches. Serper searches require a user click, use a 30-minute cache, and have persistent per-account and demonstrator-wide request limits.
 - Do not add paid services without approval. Keep the existing stack rather than replacing the app.

@@ -6,4 +6,4 @@ Do not assume Serper Shopping responses match its published direct-retailer-link
 
 **Why:** Upsight's approved discovery scope forbids marketplace/search landing links and requires hard CAD budget filtering without invented product facts. A successful API response is not sufficient evidence that results satisfy these requirements.
 
-**How to apply:** Validate current responses, currency evidence, and actual credit consumption before building or resuming this integration. Canadian targeting alone is not proof of currency or delivery. Keep unknown currency unknown, do not substitute search URLs for product links, and obtain approval before relaxing requirements or switching providers.
+**How to apply:** Validate current responses, currency evidence, and actual credit consumption before changing this integration. Canadian targeting alone is not proof of currency or delivery. The user subsequently explicitly approved the original Serper idea as a demonstrator: Google Shopping links may be shown honestly labelled, and unknown-currency previews must remain separate from CAD-budget-verified recommendations. This does not authorize paid credits or another provider.
