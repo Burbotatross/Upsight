@@ -74,7 +74,7 @@ try {
   await page.getByRole('checkbox').check();
   await page.getByRole('button',{name:'Confirm my profile',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
-  await expect(page.getByRole('button',{name:'Search live products',exact:true}).first()).toBeVisible();
+  await expect(page.getByRole('button',{name:'Generate Listings',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Browse catalog',exact:true})).toHaveCount(0);
   const trial=page.getByRole('region',{name:'Fictional secondhand daily trial'});
   await expect(trial.locator('article')).toHaveCount(5);
@@ -110,10 +110,15 @@ try {
     await field.click();await field.fill(value);await page.waitForTimeout(500);
     assert.deepEqual(await field.evaluate(el=>({value:el.value,focused:document.activeElement===el})),{value,focused:true});
   }
-  for(const [label,value] of [['Local search radius','50'],['Local search radius','25'],['Clothing size','M'],['Footwear size · US','9']]) {
+  for(const [label,value] of [['Local search radius','50'],['Local search radius','25']]) {
     const field=page.getByLabel(label);
     await field.selectOption(value);await page.waitForTimeout(300);
     assert.equal(await field.inputValue(),value,`${label} retains its selected option`);
+  }
+  for(const [label,values] of [['Clothing sizes',['M','L']],['Footwear sizes · US',['9','10']]]) {
+    const group=page.getByRole('group',{name:label});
+    for(const value of values)await group.getByRole('button',{name:value,exact:true}).click();
+    for(const value of values)await expect(group.getByRole('button',{name:value,exact:true})).toHaveAttribute('aria-pressed','true');
   }
   await page.getByRole('button',{name:'Save profile changes'}).click();
   await expect(page.getByText('Profile changes saved.')).toBeVisible();
@@ -130,7 +135,7 @@ try {
   await continueButton.click();
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
   account=await (await page.request.get(base+'/api/me')).json();
-  assert.equal(account.profile.displayName,'Updated Tester');assert.equal(account.profile.postalCode,'M5V 2T6');assert.equal(account.profile.size,'M');assert.equal(account.profile.shoeSize,'9');assert.equal(account.profile.radius,25);assert.equal(account.saved.length,1);
+  assert.equal(account.profile.displayName,'Updated Tester');assert.equal(account.profile.postalCode,'M5V 2T6');assert.deepEqual(account.profile.size,['M','L']);assert.deepEqual(account.profile.shoeSize,['9','10']);assert.equal(account.profile.radius,25);assert.equal(account.saved.length,1);
   report('profile editing, responsive profile, sign-out/sign-in persistence');
   const userB=await clerkClient.users.createUser({emailAddress:[otherEmail],password});created.push(userB.id);
   const contextB=await browser.newContext();const pageB=await contextB.newPage();

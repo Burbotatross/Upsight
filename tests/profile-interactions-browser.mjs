@@ -22,7 +22,7 @@ try {
   await ensureAccount(user.id);
   await pool.query(`UPDATE upsight_accounts SET profile=$2::jsonb,onboarding_complete=true,consent_at=now() WHERE user_id=$1`,
     [user.id,JSON.stringify({...profileDefaults,firstName:'Test',displayName:'Profile tester',locationId:'IAKID',
-      city:'Calgary',province:'Alberta',latitude:51.0458333,longitude:-114.0574999,maxBudget:1000})]);
+      city:'Calgary',province:'Alberta',latitude:51.0458333,longitude:-114.0574999,maxBudget:1000,size:'S',shoeSize:'8'})]);
   page=await browser.newPage({viewport:{width:1280,height:900}});
   page.setDefaultTimeout(25000);
   page.on('pageerror',error=>errors.push(error.message));
@@ -39,7 +39,9 @@ try {
   await page.waitForTimeout(1800);
   await expect(display).toHaveValue('Persistent profile edit');
   await expect(display).toBeFocused();
-  for(const [label,value] of [['Clothing size','M'],['Footwear size · US','9'],['Local search radius','50']]) {
+  await expect(page.locator('aside .side-bottom > strong')).toHaveText('Free Menbership');
+  await expect(page.getByText('Your daily discovery, in a considered preview.')).toHaveCount(0);
+  for(const [label,value] of [['Local search radius','50']]) {
     const field=page.getByLabel(label);
     await field.focus();
     await page.waitForTimeout(1200);
@@ -47,6 +49,17 @@ try {
     await field.selectOption(value);
     await page.waitForTimeout(1200);
     await expect(field).toHaveValue(value);
+  }
+  const clothing=page.getByRole('group',{name:'Clothing sizes'});
+  const footwear=page.getByRole('group',{name:'Footwear sizes · US'});
+  await expect(clothing.getByRole('button',{name:'S',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(footwear.getByRole('button',{name:'8',exact:true})).toHaveAttribute('aria-pressed','true');
+  await clothing.getByRole('button',{name:'S',exact:true}).click();
+  await footwear.getByRole('button',{name:'8',exact:true}).click();
+  for(const [group,values] of [[clothing,['M','L']],[footwear,['9','10']]]) {
+    for(const value of values)await group.getByRole('button',{name:value,exact:true}).click();
+    await page.waitForTimeout(1200);
+    for(const value of values)await expect(group.getByRole('button',{name:value,exact:true})).toHaveAttribute('aria-pressed','true');
   }
   const classic=page.getByRole('group',{name:'Styles and aesthetics'}).getByRole('button',{name:'classic',exact:true});
   await classic.click();
@@ -89,7 +102,13 @@ try {
   await page.reload();
   await expect(display).toHaveValue('Edited while saving');
   await expect(city).toHaveValue('Kamloops');
-  await expect(page.getByLabel('Clothing size')).toHaveValue('M');
+  for(const [group,values] of [[clothing,['M','L']],[footwear,['9','10']]]) {
+    for(const value of values)await expect(group.getByRole('button',{name:value,exact:true})).toHaveAttribute('aria-pressed','true');
+  }
+  const stored=await (await page.request.get(base+'/api/me')).json();
+  assert.deepEqual(stored.profile.size,['M','L']);
+  assert.deepEqual(stored.profile.shoeSize,['9','10']);
+  await clothing.locator('..').screenshot({path:'generated-artifacts/multiple-sizes-desktop.jpg'});
   await expect(classic).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'Discover',exact:true}).click();
   await expect(page.getByRole('button',{name:/Search live products|Retry live search/i})).toHaveCount(0);
@@ -126,7 +145,24 @@ try {
   await page.getByRole('option',{name:'Calgary, Alberta',exact:true}).click();
   await expect(city).toHaveValue('Calgary');
   await page.screenshot({path:'generated-artifacts/profile-interactions-mobile.jpg'});
+  await clothing.getByRole('button',{name:'M',exact:true}).click();
+  await expect(clothing.getByRole('button',{name:'M',exact:true})).toHaveAttribute('aria-pressed','false');
+  await expect(clothing.getByRole('button',{name:'L',exact:true})).toHaveAttribute('aria-pressed','true');
+  await clothing.getByRole('button',{name:'M',exact:true}).click();
+  await clothing.locator('..').screenshot({path:'generated-artifacts/multiple-sizes-mobile.jpg'});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  // The same controls also support multiple sizes in resumed onboarding and its review.
+  await pool.query('UPDATE upsight_accounts SET onboarding_complete=false,onboarding_step=3 WHERE user_id=$1',[user.id]);
+  await page.goto(base+'/onboarding');
+  await expect(clothing.getByRole('button',{name:'M',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(clothing.getByRole('button',{name:'L',exact:true})).toHaveAttribute('aria-pressed','true');
+  await footwear.getByRole('button',{name:'11',exact:true}).click();
+  await page.getByRole('button',{name:'Save & continue',exact:true}).click();
+  await page.getByRole('button',{name:'Save & continue',exact:true}).click();
+  await expect(page.locator('.review-grid')).toContainText('Clothing sizes: M, L');
+  await expect(page.locator('.review-grid')).toContainText('Footwear sizes (US): 9, 10, 11');
+  await page.getByRole('button',{name:'Confirm my profile',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
   assert.equal(searches,0,'UI interaction must never trigger Serper');
   assert.deepEqual(errors,[]);
   console.log('PASS: profile typing, dropdowns, chips, Calgary/Kamloops autocomplete, save/reload, colored hearts, Saved filters, mobile, zero provider searches.');

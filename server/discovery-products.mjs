@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {normalizeProfile} from './ranking.mjs';
 import {checkPrice} from './exchange-rate.mjs';
+import {clothingSizes,shoeSizes,normalizeSizes} from './sizes.mjs';
 
 const clean=(s,n=200)=>typeof s==='string'?s.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n):'';
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -28,8 +29,11 @@ export function safeProductLink(value,image=false) {
 export function buildSearch(profile) {
   // Identity, exact location, postal code, and coordinates never enter the provider query.
   const category=profile.categories?.[0]||'clothing';
+  const sizes=category==='Footwear'?normalizeSizes(profile.shoeSize,shoeSizes):normalizeSizes(profile.size,clothingSizes);
+  const sizeTerms=sizes.map(size=>`size ${size}`);
+  const sizeQuery=sizeTerms.length>1?`(${sizeTerms.join(' OR ')})`:sizeTerms[0];
   const terms=[...(profile.preferredBrands||[]).slice(0,2),category,...(profile.styles||[]).slice(0,1),
-    ...(profile.colors||[]).slice(0,1),category==='Footwear'?profile.shoeSize&&`size ${profile.shoeSize}`:profile.size&&`size ${profile.size}`,
+    ...(profile.colors||[]).slice(0,1),sizeQuery,
     profile.watch,...(profile.watchlist||[]).slice(0,1),`under ${profile.maxBudget??120} CAD`,
     ...(profile.blockedBrands||[]).slice(0,5).map(b=>`-${b}`)];
   const q=terms.filter(Boolean).map(s=>clean(s,80)).join(' ').slice(0,390);

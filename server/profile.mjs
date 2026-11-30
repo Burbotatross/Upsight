@@ -1,14 +1,19 @@
 import {z} from 'zod';
+import {clothingSizes,shoeSizes,normalizeSizes} from './sizes.mjs';
 
 export const profileDefaults = {
   firstName:'', displayName:'', country:'Canada', province:'', city:'', postalCode:'',
   latitude:null, longitude:null, locationId:'', radius:25,
   productTypes:[], fulfillment:[], budget:120, maxBudget:120,
-  styles:[], categories:[], size:'', shoeSize:'', blockedBrands:[], preferredBrands:[],
+  styles:[], categories:[], size:[], shoeSize:[], blockedBrands:[], preferredBrands:[],
   colors:[], secondhandConditions:[], watch:'', watchlist:[],
 };
 const text=(length=80)=>z.string().trim().max(length);
 const list=(schema=text())=>z.array(schema).max(30).transform(v=>[...new Set(v)]);
+const sizeList=allowed=>z.union([
+  z.array(z.enum(allowed)).max(allowed.length),
+  z.enum(['',...allowed]),
+]).transform(value=>normalizeSizes(value,allowed));
 export const profileSchema=z.object({
   firstName:text(), displayName:text(), country:z.literal('Canada'),
   province:text(), city:text(), postalCode:text(7).refine(v=>!v||/^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z] ?\d[ABCEGHJ-NPRSTV-Z]\d$/i.test(v),'Enter a valid Canadian postal code.'),
@@ -20,7 +25,7 @@ export const profileSchema=z.object({
   budget:z.number().finite().min(0).max(100000),maxBudget:z.number().finite().min(0).max(100000),
   styles:list(z.enum(['minimal','streetwear','classic','outdoor'])),
   categories:list(z.enum(['Jackets','Tops','Bottoms','Footwear','Accessories','Knitwear'])),
-  size:z.enum(['','XS','S','M','L','XL']),shoeSize:z.enum(['','6','7','8','9','10','11','12']),
+  size:sizeList(clothingSizes),shoeSize:sizeList(shoeSizes),
   blockedBrands:list(),preferredBrands:list(),colors:list(),
   secondhandConditions:list(z.enum(['Like new','Good','Fair'])),watch:text(100),watchlist:list(text(100)),
 }).strict();
@@ -38,12 +43,14 @@ export function assertComplete(profile,consent) {
 }
 
 export function recommendationProfile(profile,membership) {
-  return {...profile,generalBudget:profile.budget,budget:profile.maxBudget,plan:membership};
+  return {...profile,size:normalizeSizes(profile.size,clothingSizes),shoeSize:normalizeSizes(profile.shoeSize,shoeSizes),
+    generalBudget:profile.budget,budget:profile.maxBudget,plan:membership};
 }
 
 export function accountView(row,identity) {
+  const profile={...structuredClone(profileDefaults),...row.profile};
   return {
-    profile:{...structuredClone(profileDefaults),...row.profile},
+    profile:{...profile,size:normalizeSizes(profile.size,clothingSizes),shoeSize:normalizeSizes(profile.shoeSize,shoeSizes)},
     membership:row.membership,onboardingStep:row.onboarding_step,
     onboardingComplete:row.onboarding_complete,consentAt:row.consent_at,
     email:identity.email,imageUrl:identity.imageUrl,

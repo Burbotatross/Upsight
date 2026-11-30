@@ -11,6 +11,18 @@ test('Free has five, demo Premium unlocks up to 150 matching fixtures with deter
  assert.deepEqual(rank(catalog,defaults),rank(catalog,defaults));
 });
 test('hard budget, blocked brands and known clothing sizes',()=>{const p={...defaults,budget:80,size:'M',shoeSize:'9',blockedBrands:['Northline'],plan:'Premium'};for(const x of rank(catalog,p)){assert.ok(x.price<=80);assert.notEqual(x.brand,'Northline');if(x.sizes&&x.category!=='Accessories')assert.ok(x.sizes.includes(x.category==='Footwear'?'9':'M'))}});
+test('multiple sizes match any selected size in the appropriate category',()=>{
+ const make=(id,category,sizes)=>({...catalog[0],id,title:id,category,sizes,price:10});
+ const fixtures=[make('clothes-m','Tops',['M']),make('clothes-l','Tops',['L']),make('clothes-xs','Tops',['XS']),
+  make('shoes-9','Footwear',['9']),make('shoes-10','Footwear',['10']),make('shoes-6','Footwear',['6']),
+  make('unknown','Tops',null),make('accessory','Accessories',['One size'])];
+ const prefs={...defaults,size:['M','L'],shoeSize:['9','10'],plan:'Premium'};
+ const result=rank(fixtures,prefs);
+ assert.deepEqual(new Set(result.map(x=>x.id)),new Set(['clothes-m','clothes-l','shoes-9','shoes-10','unknown','accessory']));
+ assert.equal(result.find(x=>x.id==='clothes-l').sizeStatus,'Sample lists size L');
+ assert.equal(rank(fixtures,{...prefs,size:[],shoeSize:[]}).length,8);
+ assert.deepEqual(normalizeProfile({size:'M',shoeSize:'9'}).size,['M']);
+});
 test('no filler',()=>assert.equal(rank(catalog,{...defaults,budget:0}).length,0));
 test('unknown size explicitly labeled',()=>{const x=catalog.find(x=>!x.sizes&&x.category!=='Accessories'&&x.price<=120);assert.equal(rank([x],defaults)[0].sizeStatus,'Size unverified')});
 test('negative feedback removes product and reduces similar score',()=>{const a={...catalog[0],price:10,style:'minimal',category:'Jackets'},b={...catalog[1],price:15,style:'minimal',category:'Jackets'};const p={...defaults,styles:['minimal'],categories:['Jackets']};const before=rank([a,b],p);const after=rank([a,b],p,{[a.id]:'hide'});assert.equal(after.length,1);assert.equal(after[0].id,b.id);assert.ok(after[0].score<before.find(x=>x.id===b.id).score)});

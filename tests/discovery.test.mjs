@@ -23,6 +23,15 @@ test('queries use shopping preferences, not identity or precise Canadian locatio
   assert.equal(searchKey(profile),searchKey({...profile,firstName:'another'}));
   assert.notEqual(searchKey(profile),searchKey({...profile,maxBudget:25}));
 });
+test('online search includes all selected relevant sizes as alternatives and keeps legacy cache compatibility',()=>{
+  assert.match(buildSearch({...profile,size:['M','L']}).q,/\(size M OR size L\)/);
+  const shoes=buildSearch({...profile,categories:['Footwear'],size:['S','M'],shoeSize:['9','10']});
+  assert.match(shoes.q,/\(size 9 OR size 10\)/);
+  assert.doesNotMatch(shoes.q,/size S|size M/);
+  assert.equal(searchKey({...profile,size:'M'}),searchKey({...profile,size:['M']}));
+  assert.equal(searchKey({...profile,size:['L','M']}),searchKey({...profile,size:['M','L']}));
+  assert.doesNotMatch(buildSearch({...profile,size:[],shoeSize:[]}).q,/\bsize\b/);
+});
 
 test('price parsing never infers CAD from a dollar sign or Canadian targeting',()=>{
   assert.deepEqual(parsePrice('$19.90'),{price:19.9,currency:null,displayPrice:'$19.90'});

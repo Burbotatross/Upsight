@@ -20,8 +20,8 @@ export type Profile = {
   maxBudget: number;
   styles: string[];
   categories: string[];
-  size: string;
-  shoeSize: string;
+  size: string[];
+  shoeSize: string[];
   blockedBrands: string[];
   preferredBrands: string[];
   colors: string[];
@@ -115,8 +115,8 @@ export const initialProfile: Profile = {
   maxBudget: 120,
   styles: [],
   categories: [],
-  size: "",
-  shoeSize: "",
+  size: [],
+  shoeSize: [],
   blockedBrands: [],
   preferredBrands: [],
   colors: [],

@@ -1,4 +1,5 @@
-export const defaults={budget:120,styles:[],categories:[],size:'',shoeSize:'',blockedBrands:[],preferredBrands:[],watch:'',plan:'Free'};
+import {clothingSizes,shoeSizes,normalizeSizes} from './sizes.mjs';
+export const defaults={budget:120,styles:[],categories:[],size:[],shoeSize:[],blockedBrands:[],preferredBrands:[],watch:'',plan:'Free'};
 export const trialLimit=membership=>membership==='Premium'?150:5;
 const categories=['Jackets','Tops','Bottoms','Footwear','Accessories','Knitwear'];
 const styles=['minimal','streetwear','classic','outdoor'];
@@ -6,15 +7,16 @@ export function normalizeProfile(p={}){
  if(!p||typeof p!=='object'||Array.isArray(p)) throw Error('Invalid profile');
  const list=(v,allowed)=>Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&x.length<=80&&(!allowed||allowed.includes(x))))].slice(0,30):[];
  const budget=Number(p.budget??120); if(!Number.isFinite(budget)||budget<0||budget>100000)throw Error('Invalid budget');
- return {budget,generalBudget:Number.isFinite(p.generalBudget)?p.generalBudget:null,colors:list(p.colors),productTypes:list(p.productTypes,['new','secondhand']),watchlist:list(p.watchlist),styles:list(p.styles,styles),categories:list(p.categories,categories),size:['','XS','S','M','L','XL'].includes(p.size)?p.size:'',shoeSize:['','6','7','8','9','10','11','12'].includes(p.shoeSize)?p.shoeSize:'',blockedBrands:list(p.blockedBrands),preferredBrands:list(p.preferredBrands),watch:typeof p.watch==='string'?p.watch.trim().slice(0,100):'',plan:p.plan==='Premium'?'Premium':'Free'};
+ return {budget,generalBudget:Number.isFinite(p.generalBudget)?p.generalBudget:null,colors:list(p.colors),productTypes:list(p.productTypes,['new','secondhand']),watchlist:list(p.watchlist),styles:list(p.styles,styles),categories:list(p.categories,categories),size:normalizeSizes(p.size,clothingSizes),shoeSize:normalizeSizes(p.shoeSize,shoeSizes),blockedBrands:list(p.blockedBrands),preferredBrands:list(p.preferredBrands),watch:typeof p.watch==='string'?p.watch.trim().slice(0,100):'',plan:p.plan==='Premium'?'Premium':'Free'};
 }
 export function rank(products,raw={},feedback={}){
  const p=normalizeProfile(raw);const ranked=[];
  for(const x of products){
   if(x.currency!=='CAD'||!Number.isFinite(x.price)||x.price<0||x.price>p.budget||p.blockedBrands.some(b=>b.toLowerCase()===x.brand.toLowerCase()))continue;
   if(p.productTypes.length&&!p.productTypes.includes(x.condition==='New'?'new':'secondhand'))continue;
-  const size=x.category==='Footwear'?p.shoeSize:x.category==='Accessories'?'':p.size;
-  if(size&&x.sizes&&!x.sizes.includes(size))continue;
+  const sizes=x.category==='Footwear'?p.shoeSize:x.category==='Accessories'?[]:p.size;
+  const matchingSizes=x.sizes?sizes.filter(size=>x.sizes.includes(size)):[];
+  if(sizes.length&&x.sizes&&!matchingSizes.length)continue;
   if(['hide','own'].includes(feedback[x.id]))continue;
   const styleMatch=p.styles.includes(x.style),categoryMatch=p.categories.includes(x.category),brandMatch=p.preferredBrands.some(b=>b.toLowerCase()===x.brand.toLowerCase());
   const watchTerms=p.watch.toLowerCase().split(/\s+/).filter(Boolean);
@@ -27,7 +29,7 @@ export function rank(products,raw={},feedback={}){
   if(feedback[x.id]==='like')scoreParts.feedback+=8;
   const score=Object.values(scoreParts).reduce((a,b)=>a+b,0);if(score<35)continue;
   const reasons=[`Within your CAD ${p.budget} budget`];if(styleMatch)reasons.push(`Matches your ${x.style} style`);if(categoryMatch)reasons.push(`Preferred category: ${x.category}`);if(brandMatch)reasons.push('Preferred brand');if(watchMatch)reasons.push('Matches your watch phrase');if(scoreParts.feedback>0)reasons.push('Boosted by positive feedback');
-  ranked.push({...x,score,scoreParts,explanation:reasons.join(' · '),sizeStatus:x.category==='Accessories'?'One size / check fit':!size||!x.sizes?'Size unverified':`Sample lists size ${size}`});
+  ranked.push({...x,score,scoreParts,explanation:reasons.join(' · '),sizeStatus:x.category==='Accessories'?'One size / check fit':!sizes.length||!x.sizes?'Size unverified':`Sample lists ${matchingSizes.length===1?'size':'sizes'} ${matchingSizes.join(', ')}`});
  }
  ranked.sort((a,b)=>b.score-a.score||a.price-b.price||a.id.localeCompare(b.id));
  const seen=new Set(),brandCounts={};return ranked.filter(x=>{

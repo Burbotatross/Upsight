@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import {ZodError} from 'zod';
 import {createAccountRouter} from '../server/account-routes.mjs';
-import {profileDefaults,profileSchema,assertComplete,recommendationProfile} from '../server/profile.mjs';
+import {profileDefaults,profileSchema,assertComplete,recommendationProfile,accountView} from '../server/profile.mjs';
 import {rank} from '../server/ranking.mjs';
 import {catalog} from '../server/catalog.mjs';
 import {normalizeProducts} from '../server/discovery-products.mjs';
@@ -26,6 +26,19 @@ test('confirmed profile maps hard maximum, soft budget, colour and product-sourc
   assert.ok(items.every(p=>p.price<=80&&p.condition==='Secondhand'));
   const black=catalog.find(p=>p.color==='Black');
   assert.ok(rank([{...black,price:20}],prefs)[0].scoreParts.color>0);
+});
+test('multiple sizes validate and legacy single-size accounts remain compatible',()=>{
+  const profile=profileSchema.parse({...profileDefaults,size:['L','M','M'],shoeSize:['10','9']});
+  assert.deepEqual(profile.size,['M','L']);
+  assert.deepEqual(profile.shoeSize,['9','10']);
+  const legacy=profileSchema.parse({...profileDefaults,size:'S',shoeSize:'8'});
+  assert.deepEqual(legacy.size,['S']);assert.deepEqual(legacy.shoeSize,['8']);
+  for(const patch of [{size:['XXL']},{shoeSize:['100']},{size:[1]},{size:['']}]) {
+    assert.equal(profileSchema.safeParse({...profileDefaults,...patch}).success,false);
+  }
+  const response=accountView({profile:{size:'M',shoeSize:'9'}},{email:'test@example.test',imageUrl:''});
+  assert.deepEqual(response.profile.size,['M']);assert.deepEqual(response.profile.shoeSize,['9']);
+  assert.deepEqual(profileSchema.parse({...profileDefaults,size:[],shoeSize:[]}).size,[]);
 });
 
 test('private account routes reject unauthenticated requests',async()=>{
@@ -87,10 +100,12 @@ test('development PostgreSQL keeps two accounts isolated and persists profile/sa
     assert.equal((await call(a,'/saved/not-real','PUT',{saved:true})).status,404);
     assert.equal((await call(a,'/feedback','PUT',{feedback:{'not-real':'hide'}})).status,400);
     // Complete with independently verified Canadian gazetteer coordinates, rejecting client coordinate claims.
-    const location={...profile,locationId:'FEUZB',city:'Fabricated',province:'Fabricated',latitude:0,longitude:0};
+    const location={...profile,size:['M','L'],shoeSize:['9','10'],locationId:'FEUZB',city:'Fabricated',province:'Fabricated',latitude:0,longitude:0};
     response=await call(a,'/me','PUT',{profile:location,step:5,complete:true,consent:true});
     assert.equal(response.status,200);assert.equal(response.data.profile.city,'Toronto');
     assert.notEqual(response.data.profile.latitude,0);assert.ok(response.data.consentAt);
+    assert.deepEqual((await call(a,'/me')).data.profile.size,['M','L']);
+    assert.deepEqual((await call(a,'/me')).data.profile.shoeSize,['9','10']);
     const recommendations=await call(a,'/recommendations','POST',{profile:{budget:99999,plan:'Premium'},userId:b});
     assert.equal(recommendations.status,200);assert.equal(recommendations.data.limit,5);
     assert.ok(recommendations.data.items.every(x=>x.price<=65));

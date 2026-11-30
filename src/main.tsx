@@ -293,8 +293,8 @@ function ProfileControl({ profile, onChange, name }: { profile: Profile; onChang
     case "secondhandConditions": return <ChipGroup title="Secondhand condition" values={[...conditions]} selected={profile.secondhandConditions} onToggle={value => toggle("secondhandConditions", value)} optional />;
     case "budget": return <label>General shopping budget (CAD)<input type="number" min="0" max="100000" value={profile.budget} onChange={e => onChange({ ...profile, budget: Number(e.target.value) })} /><small style={{ fontWeight: 400, color: "#65756b" }}>A flexible guide for your edit.</small></label>;
     case "maxBudget": return <label>Maximum spend per item (CAD)<input type="number" min="0" max="100000" value={profile.maxBudget} onChange={e => onChange({ ...profile, maxBudget: Number(e.target.value) })} /><small style={{ fontWeight: 400, color: "#65756b" }}>A hard ceiling. Items above this amount are outside your limit.</small></label>;
-    case "size": return <label>Clothing size<select value={stringValue} onChange={e => onChange({ ...profile, size: e.target.value })}>{["", "XS", "S", "M", "L", "XL"].map(value => <option key={value} value={value}>{value || "Not specified"}</option>)}</select></label>;
-    case "shoeSize": return <label>Footwear size · US<select value={stringValue} onChange={e => onChange({ ...profile, shoeSize: e.target.value })}>{["", "6", "7", "8", "9", "10", "11", "12"].map(value => <option key={value} value={value}>{value || "Not specified"}</option>)}</select></label>;
+    case "size": return <ChipGroup title="Clothing sizes" values={["XS", "S", "M", "L", "XL"]} selected={profile.size} onToggle={value => onChange({ ...profile, size: profile.size.includes(value) ? profile.size.filter(item => item !== value) : [...profile.size, value] })} />;
+    case "shoeSize": return <ChipGroup title="Footwear sizes · US" values={["6", "7", "8", "9", "10", "11", "12"]} selected={profile.shoeSize} onToggle={value => onChange({ ...profile, shoeSize: profile.shoeSize.includes(value) ? profile.shoeSize.filter(item => item !== value) : [...profile.shoeSize, value] })} />;
     case "watch": return <label>One thing you’re looking for<input maxLength={100} value={stringValue} onChange={e => onChange({ ...profile, watch: e.target.value })} placeholder="e.g. a navy wool coat" /></label>;
     case "blockedBrands": return brandList("blockedBrands", "Brands to leave out", "Hard constraint · comma separated");
     case "preferredBrands": return brandList("preferredBrands", "Brands you return to", "Optional · comma separated");
@@ -430,7 +430,7 @@ function Onboarding({ account, setAccount, profile, setProfile, email, imageUrl,
         <div className="review-item"><strong>Style & categories</strong>{[...profile.styles, ...profile.categories].join(", ") || "Not specified"}</div>
         <div className="review-item"><strong>Preferred colours</strong>{profile.colors.join(", ") || "Not specified"}</div>
         <div className="review-item"><strong>Budget</strong>Flexible guide: CAD {profile.budget} · Maximum: CAD {profile.maxBudget}</div>
-        <div className="review-item"><strong>Size & condition</strong>{[profile.size, profile.shoeSize && `US ${profile.shoeSize}`, ...profile.secondhandConditions].filter(Boolean).join(" · ") || "Not specified"}</div>
+        <div className="review-item"><strong>Size & condition</strong>{[`Clothing sizes: ${profile.size.join(", ") || "No preference"}`, `Footwear sizes (US): ${profile.shoeSize.join(", ") || "No preference"}`, ...profile.secondhandConditions].join(" · ")}</div>
         <div className="review-item"><strong>Brands to include / exclude</strong>{[...profile.preferredBrands, ...profile.blockedBrands.map(value => `Exclude ${value}`)].join(", ") || "Not specified"}</div>
         <div className="review-item"><strong>On your list</strong>{[profile.watch, ...profile.watchlist].filter(Boolean).join(", ") || "Nothing just yet"}</div>
       </div>
@@ -832,7 +832,7 @@ function Sidebar({ page, account, choose, signOut, onMembershipChange }: { page:
   const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Saved deals", path: "/saved", icon: "heart" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
   return <aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div>
     <nav aria-label="Main navigation">{nav.map(item => <button key={item.path} className={page === item.label ? "nav active" : "nav"} onClick={() => choose(item.path)}><Icon name={item.icon} />{item.label}{item.label === "Saved deals" && account.saved.length > 0 && <small>{account.saved.length}</small>}</button>)}</nav>
-    <div className="side-bottom"><strong>{account.membership} membership · demo</strong><p>{account.membership === "Free" ? "Your daily discovery, in a considered preview." : "Premium demo · up to 150 daily secondhand finds."}</p><DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange} placement="sidebar" /><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
+    <div className="side-bottom"><strong>{account.membership === "Free" ? "Free Menbership" : "Premium membership · demo"}</strong>{account.membership === "Premium" && <p>Premium demo · up to 150 daily secondhand finds.</p>}<DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange} placement="sidebar" /><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
   </aside>;
 }
 
