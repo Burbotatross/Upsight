@@ -95,15 +95,24 @@ export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,find
       limitations:['Synthetic products have no verified pickup, shipping, local inventory, distance, or secondhand condition detail. These preferences are saved for future authorized sources; no local availability is claimed.']});
   }));
   router.put('/saved/:id',requireAccount,asyncRoute(async(req,res)=>{
-    if(!productIds.has(req.params.id)&&!await discovery.knownProduct(req.userId,req.params.id))return res.status(404).json({error:'Product not found in your discoveries.'});
     const {saved}=z.object({saved:z.boolean()}).strict().parse(req.body);
-    if(saved&&!req.account.saved.includes(req.params.id)&&req.account.saved.length>=200)return res.status(409).json({error:'Your shortlist is full. Unsave an item before saving another.'});
-    const {rows}=await pool.query(`UPDATE upsight_accounts SET saved=
-      CASE WHEN $3 THEN CASE WHEN saved ? $2 THEN saved ELSE saved || to_jsonb($2::text) END
-      ELSE saved - $2 END, updated_at=now() WHERE user_id=$1 AND status='active' RETURNING saved`,
-      [req.userId,req.params.id,saved]);
-    if(!rows[0])return res.status(409).json({error:'Account is no longer available.'});
-    res.json(rows[0]);
+    const client=await pool.connect();
+    try {
+      await client.query('BEGIN');
+      // Share the search-store lock so a new result set cannot prune a snapshot
+      // between ownership validation and saving it.
+      const current=(await client.query('SELECT * FROM upsight_accounts WHERE user_id=$1 FOR UPDATE',[req.userId])).rows[0];
+      if(current?.status!=='active')throw Object.assign(new Error('Account is no longer available.'),{status:409});
+      if(!productIds.has(req.params.id)&&!await discovery.knownProduct(req.userId,req.params.id,client))throw Object.assign(new Error('Product not found in your discoveries.'),{status:404});
+      if(saved&&!current.saved.includes(req.params.id)&&current.saved.length>=200)throw Object.assign(new Error('Your shortlist is full. Unsave an item before saving another.'),{status:409});
+      const {rows}=await client.query(`UPDATE upsight_accounts SET saved=
+        CASE WHEN $3 THEN CASE WHEN saved ? $2 THEN saved ELSE saved || to_jsonb($2::text) END
+        ELSE saved - $2 END, updated_at=now() WHERE user_id=$1 AND status='active' RETURNING saved`,
+        [req.userId,req.params.id,saved]);
+      await client.query('COMMIT');
+      res.json(rows[0]);
+    } catch(error) {await client.query('ROLLBACK');throw error;}
+    finally {client.release();}
   }));
   router.put('/feedback',requireAccount,asyncRoute(async(req,res)=>{
     const {feedback}=z.object({feedback:feedbackSchema}).strict().parse(req.body);
@@ -111,10 +120,17 @@ export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,find
     for(const id of Object.keys(feedback)) {
       if(!productIds.has(id)&&!Object.hasOwn(req.account.feedback,id)&&!await discovery.knownProduct(req.userId,id))return res.status(400).json({error:'Unknown product in feedback.'});
     }
-    const {rows}=await pool.query(`UPDATE upsight_accounts SET feedback=$2::jsonb,updated_at=now()
+    const {rows}=await pool.query(`UPDATE upsight_accounts SET feedback_undo=feedback,feedback=$2::jsonb,updated_at=now()
       WHERE user_id=$1 AND status='active' RETURNING feedback`,[req.userId,JSON.stringify(feedback)]);
     if(!rows[0])return res.status(409).json({error:'Account is no longer available.'});
-    res.json(rows[0]);
+    res.json({...rows[0],canUndoFeedback:true});
+  }));
+  router.post('/feedback/undo',requireAccount,asyncRoute(async(req,res)=>{
+    z.object({}).strict().parse(req.body);
+    const {rows}=await pool.query(`UPDATE upsight_accounts SET feedback=feedback_undo,feedback_undo=NULL,updated_at=now()
+      WHERE user_id=$1 AND status='active' AND feedback_undo IS NOT NULL RETURNING feedback`,[req.userId]);
+    if(!rows[0])return res.status(409).json({error:'No feedback is available to undo.'});
+    res.json({...rows[0],canUndoFeedback:false});
   }));
   const requireDiscovery=(req,res,next)=>{
     if(!req.account.onboarding_complete)return res.status(403).json({error:'Confirm your shopping profile first.'});
@@ -131,7 +147,7 @@ export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,find
     z.object({confirmation:z.literal('DELETE')}).strict().parse(req.body);
     // Erase local personal data first; retain only a retry marker if the provider is unavailable.
     await pool.query(`UPDATE upsight_accounts SET profile='{}'::jsonb,saved='[]'::jsonb,
-      feedback='{}'::jsonb,consent_at=NULL,consent_version=NULL,onboarding_complete=false,
+      feedback='{}'::jsonb,feedback_undo=NULL,consent_at=NULL,consent_version=NULL,onboarding_complete=false,
       onboarding_step=0,status='deletion_pending',updated_at=now() WHERE user_id=$1`,[req.userId]);
     await pool.query('DELETE FROM upsight_discovery WHERE user_id=$1',[req.userId]);
     try {await clerkClient.users.deleteUser(req.userId);}

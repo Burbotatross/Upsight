@@ -82,6 +82,10 @@ test('development PostgreSQL keeps two accounts isolated and persists profile/sa
     await call(a,'/feedback','PUT',{feedback:{'demo-1':'hide'}});
     response=await call(a,'/me');assert.deepEqual(response.data.saved,['demo-1']);assert.equal(response.data.feedback['demo-1'],'hide');
     response=await call(b,'/me');assert.deepEqual(response.data.saved,[]);assert.deepEqual(response.data.feedback,{});
+    assert.equal((await call(a,'/me')).data.canUndoFeedback,true);
+    assert.deepEqual((await call(a,'/feedback/undo','POST',{})).data,{feedback:{},canUndoFeedback:false});
+    assert.equal((await call(a,'/feedback/undo','POST',{})).status,409);
+    assert.equal((await call(b,'/me')).data.canUndoFeedback,false);
     await call(a,'/feedback','PUT',{feedback:{}});assert.deepEqual((await call(a,'/me')).data.feedback,{});
     await call(a,'/saved/demo-1','PUT',{saved:false});assert.deepEqual((await call(a,'/me')).data.saved,[]);
     assert.equal((await call(a,'/saved/not-real','PUT',{saved:true})).status,404);

@@ -497,21 +497,11 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
     try { await onSave(); } finally { setSaving(false); }
   };
   const isSynthetic = synthetic ?? product.synthetic === true;
-  const priceCheck = isSynthetic ? undefined : product.priceCheck;
-  const priceCheckStatus = !priceCheck || (
-    priceCheck.status === "within-budget" &&
-    ((product.currency === "USD" ? priceCheck.usdEquivalentCad == null || priceCheck.rate == null : priceCheck.cadAmount == null) ||
-      (priceCheck.currencyAssumed && (priceCheck.usdEquivalentCad == null || priceCheck.rate == null)))
-  ) ? "unavailable" : priceCheck.status;
   const reportedPrice = product.price == null ? "Price unknown"
     : product.displayPrice || `${product.currency || "Currency unconfirmed"} ${Number(product.price).toFixed(2)}`;
-  const cadPrice = priceCheck?.cadAmount == null ? null : `CAD ${priceCheck.cadAmount.toFixed(2)}`;
-  const convertedPrice = priceCheck?.usdEquivalentCad == null ? null : `CAD ${priceCheck.usdEquivalentCad.toFixed(2)}`;
   const price = isSynthetic
     ? product.price == null ? "Sample price unavailable" : `Sample price · CAD ${Number(product.price).toFixed(2)}`
-    : priceCheck?.status === "within-budget" && !priceCheck.currencyAssumed
-      ? cadPrice || reportedPrice
-      : reportedPrice;
+    : reportedPrice;
   const link = product.linkKind === "google-shopping" && product.productUrl
     ? { label: "Open Google Shopping", href: product.productUrl }
     : product.linkKind === "retailer" && product.productUrl
@@ -521,16 +511,12 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
   const sizeLabel = isSynthetic
     ? `Sample sizes: ${product.sizes?.join(", ") || "Unknown"}`
     : `Size unverified${product.sizes?.length ? ` · provider reports ${product.sizes.join(", ")}` : ""}`;
-  const comparisonText = priceCheckStatus === "usd-may-exceed"
-    ? "Unverified price"
-    : priceCheckStatus === "over-budget" ? "Above your maximum"
-      : priceCheckStatus === "unavailable" ? "Budget check unavailable"
-        : null;
+  const comparisonText = product.budgetVerified
+    ? "Reported CAD price within your maximum · tax and shipping excluded"
+    : `${product.currency ? `${product.currency} reported` : "Currency unknown"} · Unverified preview, not CAD-budget-verified`;
   const explanation = isSynthetic
     ? product.explanation?.replace(/Within your CAD [\d,.]+ budget\s*·?\s*/i, "").trim()
-    : product.explanation?.split(" · ").filter(reason =>
-      !/^(Within CAD\b|Within your CAD\b|Reported price within CAD\b|Currency or price unconfirmed|Budget check unavailable|USD interpretation exceeds your CAD maximum)/i.test(reason.trim()),
-    ).join(" · ");
+    : product.explanation;
   return <article className={`product-card ${isSynthetic ? "is-demo" : "is-live"}`}>
     <div className="image-wrap">
       {isSynthetic ? <ProductArt p={product} /> : product.imageUrl && !imageFailed
@@ -540,9 +526,9 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
       <button className="heart" type="button" aria-label={saved ? `Unsave ${product.title}` : `Save ${product.title}`} aria-pressed={saved} aria-busy={saving} disabled={saving} onClick={toggleSaved}><Icon name="heart" /></button>
     </div>
     <div className="product-content">
-      <small>{product.brand || "Brand unreported"} · Casual</small>
+      <small>{product.brand || "Brand unreported"} · {isSynthetic ? "Casual" : product.source}</small>
       <h2>{product.title}</h2><strong className="price">{price}</strong>
-      {!isSynthetic && comparisonText && <p className={`price-check-note ${priceCheckStatus === "usd-may-exceed" ? "price-check-warning" : ""}`}>{comparisonText}</p>}
+      {!isSynthetic && <p className={`price-check-note ${product.budgetVerified ? "" : "price-check-warning"}`}>{comparisonText}</p>}
       {explanation && <p className="match">{explanation}</p>}
       {product.evidence && <p className="evidence">{product.evidence}</p>}
       <p className="meta">{sizeLabel}<br />
@@ -583,7 +569,7 @@ function Portal() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [condition, setCondition] = useState("All");
-  const [history, setHistory] = useState<Array<Record<string, FeedbackValue>>>([]);
+  const feedbackBusy = useRef(false);
   const [imageBusy, setImageBusy] = useState(false);
   const [imageError, setImageError] = useState("");
   const [catalogError, setCatalogError] = useState("");
@@ -597,9 +583,9 @@ function Portal() {
     let active = true;
     if (!isLoaded) return;
     recommendationRequest.current += 1;
-    if (!isSignedIn || !user) { setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountStatus(undefined); setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setHistory([]); setAccountLoading(false); setLocation("/", { replace: true }); return; }
+    if (!isSignedIn || !user) { setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountStatus(undefined); setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setAccountLoading(false); setLocation("/", { replace: true }); return; }
     setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountLoading(true); setAccountError(""); setAccountStatus(undefined);
-    setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setLimitations([]); setFetchedAt(null); setCached(false); setStale(false); setHistory([]); setFeedError(""); setCatalogError(""); setImageError("");
+    setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setLimitations([]); setFetchedAt(null); setCached(false); setStale(false); setFeedError(""); setCatalogError(""); setImageError("");
     api.me().then(result => {
       if (!active || currentUserId.current !== user.id) return;
       setAccount(result); setProfile(result.profile); setAccountOwner(user.id); setAccountLoading(false);
@@ -619,12 +605,12 @@ function Portal() {
     if (account.onboardingComplete && path === "/onboarding") setLocation("/dashboard", { replace: true });
   }, [account, path, isSignedIn, setLocation]);
 
-  const loadDiscover = async () => {
+  const loadDiscover = async (searchLive = false) => {
     const requestId = ++recommendationRequest.current;
     const ownerId = user?.id;
     setLoading(true); setFeedError("");
     try {
-      const result = await api.discovery();
+      const result = await (searchLive ? api.searchDiscovery() : api.discovery());
       if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
       setTrialItems((result.trialItems || []).map(product => ({ ...product, synthetic: true, source: "Secondhand", condition: product.condition || "Condition unreported" })));
       setLiveItems(result.items); setPreviews(result.previews); setLiveCatalog(result.catalog);
@@ -633,6 +619,7 @@ function Portal() {
     } catch (reason) {
       if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
       setFeedError(reason instanceof Error ? reason.message : "Your discovery selection couldn’t be loaded.");
+      if (searchLive) setStale(true);
       if (errorStatus(reason) === 403) setLocation("/onboarding", { replace: true });
     } finally { if (recommendationRequest.current === requestId && currentUserId.current === ownerId) setLoading(false); }
   };
@@ -680,27 +667,26 @@ function Portal() {
     }
   };
   const respond = async (id: string, value: FeedbackValue) => {
-    if (!account) return;
+    if (!account || feedbackBusy.current) return;
+    feedbackBusy.current = true;
     const ownerId = user?.id;
     const previous = account.feedback;
     const nextFeedback = { ...previous, [id]: value };
-    setHistory(current => [...current, previous]);
     setAccount({ ...account, feedback: nextFeedback });
-    try { const result = await api.saveFeedback(nextFeedback); if (currentUserId.current === ownerId) { setAccount(current => current ? { ...current, feedback: result.feedback } : current); await loadDiscover(); } }
+    try { const result = await api.saveFeedback(nextFeedback); if (currentUserId.current === ownerId) { setAccount(current => current ? { ...current, ...result } : current); await loadDiscover(); } }
     catch (reason) {
       if (currentUserId.current !== ownerId) return;
-      setHistory(current => current.slice(0, -1)); setAccount(current => current ? { ...current, feedback: previous } : current);
+      setAccount(current => current ? { ...current, feedback: previous } : current);
       setFeedError(reason instanceof Error ? reason.message : "Your feedback couldn’t be saved.");
-    }
+    } finally { feedbackBusy.current = false; }
   };
   const undoFeedback = async () => {
-    if (!account || !history.length) return;
+    if (!account || !account.canUndoFeedback || feedbackBusy.current) return;
+    feedbackBusy.current = true;
     const ownerId = user?.id;
-    const previous = history[history.length - 1];
-    const currentFeedback = account.feedback;
-    setHistory(history.slice(0, -1)); setAccount({ ...account, feedback: previous });
-    try { const result = await api.saveFeedback(previous); if (currentUserId.current === ownerId) { setAccount(current => current ? { ...current, feedback: result.feedback } : current); await loadDiscover(); } }
-    catch (reason) { if (currentUserId.current === ownerId) { setHistory(current => [...current, previous]); setAccount(current => current ? { ...current, feedback: currentFeedback } : current); setFeedError(reason instanceof Error ? reason.message : "Undo failed. Try again."); } }
+    try { const result = await api.undoFeedback(); if (currentUserId.current === ownerId) { setAccount(current => current ? { ...current, ...result } : current); await loadDiscover(); } }
+    catch (reason) { if (currentUserId.current === ownerId) setFeedError(reason instanceof Error ? reason.message : "Undo failed. Try again."); }
+    finally { feedbackBusy.current = false; }
   };
   const uploadImage = async (file: File) => {
     if (!user) return;
@@ -757,9 +743,10 @@ function Portal() {
       <p className="subtitle">{page === "Discover" ? "A curation of new finds in unique places. Cultured to your taste." : page === "Saved deals" ? "A personal shortlist, saved to your account, with each find’s source clearly noted." : "Review your current live edit alongside a separate fictional demo catalog."}</p>
       {page === "Discover" && <div className="summary"><div><strong>{loading ? "…" : `${trialItems.length} / ${account.membership === "Premium" ? 150 : 5}`}</strong><small>Daily secondhand trial · {account.membership}</small></div><div><strong>CAD {profile.maxBudget}</strong><small>Maximum per item · live market check</small></div><div><strong>CAD {profile.budget}</strong><small>Flexible budget guide</small></div><button className="primary" onClick={() => choose("/profile")}>Edit My Profile</button></div>}
       {page === "Discover" && limitations.length > 0 && <div className="notice"><strong>About this demo</strong><ul>{limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}
-       {page === "Discover" && <div className="live-status"><AlbertaDropTimer /></div>}
+       {page === "Discover" && <div className="live-status"><button className="primary" disabled={loading} onClick={() => void loadDiscover(true)}>{loading ? "Loading…" : "Search live products"}</button><AlbertaDropTimer /></div>}
+       {(page === "Discover" || page === "Browse catalog") && <p role="status">{fetchedAt ? `${stale ? "Stale / previous results" : cached ? "Cached results" : "Fresh search"} · fetched ${new Date(fetchedAt).toLocaleString()}` : "No successful live search yet."} · Up to {limit} online results, including previews. Cache: 30 minutes; 5 new searches per UTC day; 30-second cooldown; 50 requests total for this demonstrator. No purchases or top-ups.</p>}
        {page === "Browse catalog" && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry demo catalog</button></p>}
-      {feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={loadDiscover}>Reload saved selection</button></p>}
+      {feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={() => void loadDiscover()}>Reload saved selection</button></p>}
       {(page === "Discover" || page === "Browse catalog" || page === "Saved deals") && <div className="filters">
         <input aria-label="Search products" placeholder="Search products or styles…" value={search} onChange={e => setSearch(e.target.value)} />
         <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>{["All", ...categories].map(value => <option key={value}>{value}</option>)}</select>
@@ -768,7 +755,7 @@ function Portal() {
          {page === "Browse catalog" && <button className="secondary" type="button" onClick={refreshFeed} disabled={catalogLoading || loading}>{catalogLoading || loading ? "Loading…" : browseTab === "live" ? "Reload saved selection" : "Refresh demo catalog"}</button>}
       </div>}
       {page === "Browse catalog" && <div className="browse-mode"><strong>{browseTab === "live" ? "Live results" : "Fictional demo catalog"}</strong><span>{browseTab === "live" ? "Current search only; historical results are not added to this list." : "Illustrative fixtures only — not retailer offers."}</span></div>}
-      {history.length > 0 && <button className="undo" onClick={undoFeedback}>Undo last feedback</button>}
+      {account.canUndoFeedback && <button className="undo" onClick={undoFeedback}>Undo last feedback</button>}
       {page === "Discover" && loading ? <div className="skeleton" role="status" aria-label="Loading your live selection" /> :
         page === "Browse catalog" && catalogLoading && browseTab === "demo" ? <div className="skeleton" role="status" aria-label="Loading demo catalog" /> :
          page === "Discover" ? <div className="discovery-sections">
@@ -780,17 +767,25 @@ function Portal() {
            </section>
            <section className="result-section preview-section">
              <div className="section-heading"><div><h2>Online market results</h2></div><span>{discoverShown.length + previewShown.length} results · up to {limit}</span></div>
-             <p className="section-note">Online listings that match your profile.</p>
-             {discoverShown.length + previewShown.length ? <section className="products" aria-label="Live online-market results">
-               {[...discoverShown, ...previewShown].map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}
-             </section> : <div className="empty discovery-empty"><strong>{feedError ? "Online results are unavailable right now." : fetchedAt ? "No matching online products in this edit." : "No online listings saved yet."}</strong><p>{fetchedAt ? "Try adjusting your filters. Your daily secondhand trial is still available above." : "Existing online listings appear here when available. Your daily secondhand trial remains separate; opening this page does not start a live search."}</p></div>}
+             <p className="section-note">Only explicitly CAD prices are budget-verified. Canadian targeting does not verify currency, availability, delivery, fit or condition.</p>
+             <h3>CAD-budget-verified results</h3>
+             {discoverShown.length ? <section className="products" aria-label="CAD-budget-verified results">
+               {discoverShown.map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}
+             </section> : <p>No CAD-budget-verified matches.</p>}
+             <h3>Unverified previews</h3>
+             <p>Currency is unknown or not CAD. These previews are not CAD-budget-verified recommendations.</p>
+             {previewShown.length ? <section className="products" aria-label="Unverified previews">
+               {previewShown.map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}
+             </section> : <p>No unverified previews. Use Search live products to request a search using your saved profile.</p>}
            </section>
          </div> :
         page === "Browse catalog" ? browseTab === "live"
           ? browseVerifiedShown.length || browsePreviewShown.length ? <div className="discovery-sections">
             <section className="result-section"><div className="section-heading"><div><span className="eyebrow">LIVE ONLINE-MARKET RESULTS</span><h2>Market comparison</h2></div><span>{browseVerifiedShown.length + browsePreviewShown.length} results</span></div>
-              <p className="section-note">Checked results and ambiguous-price previews appear together. Currency interpretations are estimates; tax and shipping are excluded.</p>
-              <section className="products" aria-label="Live online-market results">{[...browseVerifiedShown, ...browsePreviewShown].map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}</section>
+              <h3>CAD-budget-verified results</h3>
+              <section className="products" aria-label="CAD-budget-verified results">{browseVerifiedShown.map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}</section>
+              <h3>Unverified previews</h3><p>Unknown or non-CAD currency; not CAD-budget-verified recommendations.</p>
+              <section className="products" aria-label="Unverified previews">{browsePreviewShown.map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}</section>
             </section>
           </div>
             : <div className="empty"><strong>No current live results.</strong><p>Run a search from Discover. Browse shows only that current shortlist, not your historical catalog.</p><button className="secondary" onClick={() => choose("/dashboard")}>Go to Discover</button></div>
@@ -803,7 +798,7 @@ function Portal() {
 }
 
 function Sidebar({ page, account, choose, signOut, onMembershipChange }: { page: string; account: Account; choose: (value: string) => void; signOut: (options?: { redirectUrl?: string }) => Promise<void>; onMembershipChange: (membership: Account["membership"]) => Promise<boolean> }) {
-  const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Saved deals", path: "/saved", icon: "heart" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
+  const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Browse catalog", path: "/browse", icon: "grid" as const }, { label: "Saved deals", path: "/saved", icon: "heart" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
   return <aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div>
     <nav aria-label="Main navigation">{nav.map(item => <button key={item.path} className={page === item.label ? "nav active" : "nav"} onClick={() => choose(item.path)}><Icon name={item.icon} />{item.label}{item.label === "Saved deals" && account.saved.length > 0 && <small>{account.saved.length}</small>}</button>)}</nav>
     <div className="side-bottom"><strong>{account.membership} membership · demo</strong><p>{account.membership === "Free" ? "Your daily discovery, in a considered preview." : "Premium demo · up to 150 daily secondhand finds."}</p><DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange} placement="sidebar" /><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
@@ -823,7 +818,7 @@ function ClerkProviderWithRoutes() {
       <Route path="/sign-up/*?" component={() => <AuthFrame kind="sign-up" />} />
       <Route path="/onboarding" component={Portal} />
       <Route path="/dashboard" component={Portal} />
-      <Route path="/browse" component={() => <Redirect to="/dashboard" />} />
+      <Route path="/browse" component={Portal} />
       <Route path="/saved" component={Portal} />
       <Route path="/profile" component={Portal} />
       <Route><Redirect to="/" /></Route>

@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS upsight_accounts (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE upsight_accounts ADD COLUMN IF NOT EXISTS feedback_undo jsonb;
+
 -- Per-account cached provider responses and saved product snapshots. No scheduled searches.
 CREATE TABLE IF NOT EXISTS upsight_discovery (
   user_id text PRIMARY KEY REFERENCES upsight_accounts(user_id) ON DELETE CASCADE,

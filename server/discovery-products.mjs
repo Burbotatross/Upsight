@@ -1,6 +1,5 @@
 import {createHash} from 'node:crypto';
 import {normalizeProfile} from './ranking.mjs';
-import {checkPrice} from './exchange-rate.mjs';
 
 const clean=(s,n=200)=>typeof s==='string'?s.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n):'';
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -12,6 +11,7 @@ export const discoveryLimitations=[
   'Online listings are pulled using Serper. Google Shopping links included.',
   'The daily selection contains fictional secondhand trial items. Online-market products appear separately and do not use those slots.',
   'Currently classifieds websites like Kijiji and Facebook Marketplace are inaccessible to automation. A final version of this site would require permission or ability to use this data.',
+  'Canadian targeting is not currency evidence. Only explicitly CAD prices are budget-verified; other currencies remain unverified previews. Tax, delivery, fit, inventory and condition are not verified.',
 ];
 
 export function safeProductLink(value,image=false) {
@@ -56,7 +56,7 @@ export function normalizeProducts(rows,now=new Date().toISOString()) {
     if(!title||!source||/facebook|kijiji/i.test(source))return [];
     const productUrl=safeProductLink(row.link);
     if(!productUrl)return [];
-    const u=new URL(productUrl),isGoogle=/(^|\.)google\.[a-z.]+$/.test(u.hostname);
+    const u=new URL(productUrl),isGoogle=/(^|\.)google\.(com|ca)$/.test(u.hostname);
     // Only known shopping/search paths are accepted as the expressly approved demonstrator exception.
     if(isGoogle&&!['/search','/shopping/product'].some(p=>u.pathname===p||u.pathname.startsWith(`${p}/`)))return [];
     const key=`${words(title)}|${words(source)}|${row.price}`;
@@ -70,7 +70,7 @@ export function normalizeProducts(rows,now=new Date().toISOString()) {
   });
 }
 
-export function rankDiscovery(products,raw,feedback={},membership='Free',fx=null) {
+export function rankDiscovery(products,raw,feedback={},membership='Free') {
   const p=normalizeProfile(raw),ranked=[];
   for(const original of products) {
     const x={...original},text=`${x.title} ${x.source}`;
@@ -81,14 +81,14 @@ export function rankDiscovery(products,raw,feedback={},membership='Free',fx=null
     x.brand=brand||'Brand unverified';
     if(x.currency&&!['CAD','USD'].includes(x.currency))continue;
     if(typeof x.price!=='number'||!Number.isFinite(x.price)||x.price<0)continue;
-    x.priceCheck=checkPrice(x,p.budget,fx);
-    if(x.currency==='USD') {
-      if(x.priceCheck.usdEquivalentCad!==null&&x.priceCheck.usdEquivalentCad>p.budget)continue;
-    } else if(x.price>p.budget)continue;
+    // Never convert or infer a currency from the Canadian search market.
+    // Apply the numeric ceiling even to unverified prices, conservatively.
+    if(x.price>p.budget)continue;
+    delete x.priceCheck; // Older persisted snapshots may contain conversion estimates.
     const secondhand=/\b(used|preowned|pre-owned|secondhand|refurbished)\b/i.test(x.title);
     if(p.productTypes.length===1&&p.productTypes[0]==='new'&&secondhand)continue;
     if(p.productTypes.length===1&&p.productTypes[0]==='secondhand'&&!secondhand)continue;
-    x.condition=secondhand?'Secondhand':'Unverified';
+    x.condition='Unverified';
     const matchedStyle=p.styles.find(s=>contains(x.title,s));
     const matchedColor=p.colors.find(c=>contains(x.title,c));
     const preferred=!!brand&&p.preferredBrands.includes(brand);
@@ -103,12 +103,12 @@ export function rankDiscovery(products,raw,feedback={},membership='Free',fx=null
     if(matchedColor)reasons.push(`Title mentions ${matchedColor}`);
     if(p.watch&&words(p.watch).split(' ').every(t=>contains(text,t))) {x.score+=15;reasons.push('Matches your watch phrase');}
     if(p.watchlist.some(w=>words(w).split(' ').every(t=>contains(text,t)))){x.score+=15;reasons.push('Matches your watchlist');}
+    if(secondhand)reasons.push('Title mentions a secondhand term; condition unverified');
     reasons.push(x.budgetVerified?`Reported price within CAD ${p.budget}; excludes shipping and tax`:
-      x.priceCheck.status==='within-budget'?`Within CAD ${p.budget} under ${x.currency==='USD'?'the USD conversion':'both CAD and USD interpretations'}; excludes shipping and tax`:
-      x.priceCheck.status==='usd-may-exceed'?'USD interpretation exceeds your CAD maximum':'Budget check unavailable — exchange rate unavailable');
+      'Currency or price unconfirmed in CAD — unverified preview, not budget-verified');
     x.explanation=reasons.join(' · ');ranked.push(x);
   }
   ranked.sort((a,b)=>Number(b.budgetVerified)-Number(a.budgetVerified)||b.score-a.score||(a.price??Infinity)-(b.price??Infinity)||a.id.localeCompare(b.id));
   const limited=ranked.slice(0,discoveryLimit(membership));
-  return {items:limited.filter(x=>x.priceCheck.status==='within-budget'),previews:limited.filter(x=>x.priceCheck.status!=='within-budget')};
+  return {items:limited.filter(x=>x.budgetVerified),previews:limited.filter(x=>!x.budgetVerified)};
 }

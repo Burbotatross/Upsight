@@ -40,6 +40,7 @@ export type Account = {
   imageUrl: string;
   saved: string[];
   feedback: Record<string, FeedbackValue>;
+  canUndoFeedback: boolean;
 };
 
 export type Product = {
@@ -64,14 +65,6 @@ export type Product = {
   productUrl?: string | null;
   linkKind?: "retailer" | "google-shopping" | "unavailable";
   budgetVerified?: boolean;
-  priceCheck?: {
-    cadAmount: number | null;
-    usdEquivalentCad: number | null;
-    rate: number | null;
-    rateDate: string | null;
-    status: "within-budget" | "usd-may-exceed" | "over-budget" | "unavailable";
-    currencyAssumed: boolean;
-  };
   score?: number;
 };
 
