@@ -786,7 +786,7 @@ function Portal() {
 }
 
 function Sidebar({ page, account, choose, signOut }: { page: string; account: Account; choose: (value: string) => void; signOut: (options?: { redirectUrl?: string }) => Promise<void> }) {
-  const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Browse catalog", path: "/browse", icon: "grid" as const }, { label: "Saved deals", path: "/saved", icon: "heart" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
+  const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Saved deals", path: "/saved", icon: "heart" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
   return <aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div>
     <nav aria-label="Main navigation">{nav.map(item => <button key={item.path} className={page === item.label ? "nav active" : "nav"} onClick={() => choose(item.path)}><Icon name={item.icon} />{item.label}{item.label === "Saved deals" && account.saved.length > 0 && <small>{account.saved.length}</small>}</button>)}</nav>
     <div className="side-bottom"><strong>{account.membership} membership</strong><p>{account.membership === "Free" ? "Your daily discovery, in a considered preview." : "Your membership is managed by Upsight."}</p><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
@@ -806,7 +806,7 @@ function ClerkProviderWithRoutes() {
       <Route path="/sign-up/*?" component={() => <AuthFrame kind="sign-up" />} />
       <Route path="/onboarding" component={Portal} />
       <Route path="/dashboard" component={Portal} />
-      <Route path="/browse" component={Portal} />
+      <Route path="/browse" component={() => <Redirect to="/dashboard" />} />
       <Route path="/saved" component={Portal} />
       <Route path="/profile" component={Portal} />
       <Route><Redirect to="/" /></Route>

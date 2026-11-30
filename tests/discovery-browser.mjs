@@ -40,6 +40,10 @@ try {
   await setupClerkTestingToken({page});
   await page.goto(base+'/sign-in');await clerk.signIn({page,emailAddress:email});await page.goto(base+'/dashboard');
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Browse catalog',exact:true})).toHaveCount(0);
+  await page.goto(base+'/browse');
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole('button',{name:'Browse catalog',exact:true})).toHaveCount(0);
   const trial=page.getByRole('region',{name:'Fictional secondhand daily trial'});
   const live=page.getByRole('region',{name:'Live online-market results'});
   await expect(page.getByText("A curation of new finds in unique places. Cultured to your taste.")).toBeVisible();
@@ -98,8 +102,6 @@ try {
   assert.equal((await (await cachedResult).json()).cached,true);
   await trial.locator('.heart').first().click();
   await expect(trial.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
-  await trial.locator('.heart').first().click();
-  await expect(trial.locator('.heart').first()).toHaveAttribute('aria-pressed','false');
   if(cachedOnly) {
     const state=(await pool.query('SELECT daily_requests FROM upsight_discovery WHERE user_id=$1',[user.id])).rows[0];
     assert.equal(state.daily_requests,0,'Cached tests must not call Serper');
@@ -110,7 +112,8 @@ try {
     await page.unroute('**/api/discovery/search');
   }
   const saved=await (await page.request.get(base+'/api/me')).json();
-  assert.ok(saved.saved.includes(firstId));
+  const trialId=first.trialItems[0].id;
+  assert.ok(saved.saved.includes(firstId));assert.ok(saved.saved.includes(trialId));
   await page.screenshot({path:'generated-artifacts/discovery-desktop.jpg',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Mobile must not overflow');
@@ -118,11 +121,21 @@ try {
   const freshContext=await browser.newContext();const fresh=await freshContext.newPage();
   await setupClerkTestingToken({page:fresh});await fresh.goto(base+'/sign-in');
   await clerk.signIn({page:fresh,emailAddress:email});await fresh.goto(base+'/saved');
-  await expect(fresh.locator('.products article')).toHaveCount(1);
+  await expect(fresh.locator('.products article')).toHaveCount(2);
+  const dailySnapshot=await (await page.request.get(base+'/api/discovery')).json();
+  assert.ok(Array.isArray(dailySnapshot.trialItems));
+  await page.route('**/api/discovery',route=>route.fulfill({
+    status:200,contentType:'application/json',
+    body:JSON.stringify({...dailySnapshot,trialItems:dailySnapshot.trialItems.filter(product=>product.id!==trialId)}),
+  }));
+  await page.goto(base+'/dashboard');
+  await expect(page.getByRole('region',{name:'Fictional secondhand daily trial'}).locator('article')).toHaveCount(4);
+  await page.getByRole('button',{name:'Saved deals',exact:false}).click();
+  await expect(page.locator('.products article')).toHaveCount(2);
   await page.getByRole('button',{name:'Saved deals',exact:false}).click();
   await expect(page.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
   await page.locator('.heart').first().click();
-  await expect(page.locator('.products article')).toHaveCount(0);
+  await expect(page.locator('.products article')).toHaveCount(1);
   assert.deepEqual(errors,[]);
   console.log(JSON.stringify({status:'PASS',mode:cachedOnly?'private cached fixtures; zero Serper calls':'real provider',trialItems:first.trialItems.length,liveResults:first.items.length+first.previews.length,checks:['daily secondhand section first','CAD and USD comparison labels','explicit click only','saved reload/fresh session','trial/live saving','feedback and undo','cached repeat search','unsave','mobile layout']}));
 } catch(e) {

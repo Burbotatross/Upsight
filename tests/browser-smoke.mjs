@@ -75,25 +75,35 @@ try {
   await page.getByRole('button',{name:'Confirm my profile',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Search live products',exact:true}).first()).toBeVisible();
-  await page.getByRole('button',{name:'Browse catalog',exact:true}).click();
-  await page.getByRole('button',{name:'View fictional demo catalog',exact:true}).click();
-  await expect(page.locator('.products article').first()).toBeVisible();
+  await expect(page.getByRole('button',{name:'Browse catalog',exact:true})).toHaveCount(0);
+  const trial=page.getByRole('region',{name:'Fictional secondhand daily trial'});
+  await expect(trial.locator('article')).toHaveCount(5);
   let account=await (await page.request.get(base+'/api/me')).json();
   assert.equal(account.membership,'Free');assert.equal(account.profile.maxBudget,80);assert.ok(account.onboardingComplete);
   let result=await (await page.request.post(base+'/api/recommendations',{data:{profile:{plan:'Premium',budget:10000}}})).json();
   assert.equal(result.limit,5);assert.ok(result.items.every(p=>p.price<=80&&p.condition==='Secondhand'));
   report('onboarding confirmation, database-backed recommendations and server-owned Free limits');
-  await page.locator('.heart').first().click();
-  await expect(page.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
+  await trial.locator('article').first().getByRole('button',{name:'Not my style',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Undo last feedback'})).toBeVisible();
+  await page.getByRole('button',{name:'Undo last feedback'}).click();
+  await expect(trial.locator('article')).toHaveCount(5);
+  const savedTrialId=(await (await page.request.get(base+'/api/discovery')).json()).trialItems[0].id;
+  await trial.locator('article').first().locator('button.heart').click();
+  await expect(trial.locator('article').first().locator('button.heart')).toHaveAttribute('aria-pressed','true');
+  const dailySnapshot=await (await page.request.get(base+'/api/discovery')).json();
+  await page.route('**/api/discovery',route=>route.fulfill({
+    status:200,contentType:'application/json',
+    body:JSON.stringify({...dailySnapshot,trialItems:dailySnapshot.trialItems.filter(product=>product.id!==savedTrialId)}),
+  }));
+  await page.goto(base+'/dashboard');
+  await expect(trial.locator('article')).toHaveCount(4);
   await page.getByRole('button',{name:'Saved deals',exact:false}).click();
   await expect(page.locator('.products article')).toHaveCount(1);
   await page.reload();await expect(page.locator('.products article')).toHaveCount(1);
-  await page.getByRole('button',{name:'Browse catalog',exact:true}).click();
-  if(await page.getByRole('button',{name:'View fictional demo catalog',exact:true}).count())await page.getByRole('button',{name:'View fictional demo catalog',exact:true}).click();
-  await page.getByRole('button',{name:'Not my style',exact:true}).first().click();
-  await expect(page.getByRole('button',{name:'Undo last feedback'})).toBeVisible();
-  await page.getByRole('button',{name:'Undo last feedback'}).click();
-  report('saved finds persist and feedback can be undone');
+  const savedSnapshot=await (await page.request.get(base+'/api/me')).json();
+  assert.equal(savedSnapshot.saved.length,1);
+  assert.equal(savedSnapshot.saved[0],savedTrialId);
+  report('saved trial finds persist when removed from the daily selection');
   await page.getByRole('button',{name:'My Profile',exact:true}).click();
   for(const [label,value] of [['Display name','Updated Tester'],['Postal code','M5V 2T6']]) {
     const field=label==='Postal code'?page.getByLabel(/Postal code/):page.getByLabel(label,{exact:true});
