@@ -21,10 +21,12 @@
 - Preserve the existing Upsight identity, #95EBA9 brand colour, Inter/system sans-serif and Georgia typography, navigation, logo, and slogan **YOUR DAILY CATCH**.
 - The catalog contains 180 synthetic fixtures, not live offers. Keep labels visible.
 - Location selection uses NRCan's official Canadian geographical data. Do not invent coordinates, listing locations, distances, shipping coverage, or condition grades.
+- City autocomplete must support partial names across Canadian communities, including Calgary and Kamloops, and retain server-side official-location validation.
+- Profile and Saved Finds controls must retain focus and selections during re-renders and delayed requests. Verify real multi-character typing and persistent dropdown/chip selections, not just programmatic field filling.
 - Radius, fulfillment and detailed secondhand-condition preferences are saved for future supported feeds; current fixtures cannot substantiate them.
 - The user approved a Serper shopping demonstrator with labelled Google Shopping links. All fictional trial items are secondhand and fill the daily 5 Free / up to 150 demo Premium selection; the online-market section retains its separate 5 Free / 25 Premium result cap and unchanged request limits.
 - Browse catalog stays hidden for now. Saved finds persist independently of the daily selection and membership changes. Do not show the refresh demo catalog button in Saved Deals.
 - For ambiguous dollar prices, compare the nominal CAD amount and USD-to-CAD equivalent against the saved maximum. Only warn “Unverified price” if the USD interpretation exceeds the maximum; passing both checks is not proof of listing currency. Use a dated Bank of Canada rate and show conversion assumptions.
 - Never run scheduled discovery, add another provider, scrape retailers, connect Facebook Marketplace/Kijiji, introduce payments, or purchase provider credits without separate approval.
-- Opening a page, changing profiles, saving finds and feedback must not initiate provider searches. Serper searches require a user click, use a 30-minute cache, and have persistent per-account and demonstrator-wide request limits.
+- The user removed the Search live products button; do not replace it with automatic searches. Existing cached online results stay visible. Opening pages, changing profiles, saving finds and feedback must not initiate provider searches. The protected Serper API retains its 30-minute cache and persistent per-account and demonstrator-wide request limits.
 - Do not add paid services without approval. Keep the existing stack rather than replacing the app.

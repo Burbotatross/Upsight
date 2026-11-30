@@ -13,7 +13,7 @@ export const discoveryLimitations=[
   'The daily selection contains fictional secondhand trial items. Online-market products appear separately and do not use those slots.',
   'Ambiguous dollar prices are checked as CAD and as USD converted using the Bank of Canada daily reference rate. Passing both checks does not confirm the listing currency. Conversion estimates exclude card fees.',
   'Canada is the search market, not a guarantee of Canadian delivery, local stock, condition, fit, or size availability. Taxes and shipping are not included.',
-  'Only Search live products contacts Serper. Results are cached for 30 minutes; searches are limited to 5 per account daily and 50 provider requests for this demonstrator.',
+  'Online-market results are cached for 30 minutes. This interface does not start live searches; the demonstrator API retains its limits of 5 searches per account daily and 50 provider requests in total.',
 ];
 
 export function safeProductLink(value,image=false) {

@@ -200,33 +200,35 @@ function AuthFrame({ kind }: { kind: "sign-in" | "sign-up" }) {
 }
 
 function LocationPicker({ profile, onChange, error, onError }: { profile: Profile; onChange: (next: Profile) => void; error: string; onError: (value: string) => void }) {
-  const [query, setQuery] = useState(profile.city && profile.province ? `${profile.city}, ${profile.province}` : "");
+  const [query, setQuery] = useState(profile.city || "");
   const [options, setOptions] = useState<LocationOption[]>([]);
   const [searching, setSearching] = useState(false);
   const [nearbyLoading, setNearbyLoading] = useState(false);
   const [permissionNote, setPermissionNote] = useState("");
+  const [completedQuery, setCompletedQuery] = useState("");
   useEffect(() => {
     let active = true;
     const search = query.trim();
-    if (profile.locationId) { setOptions(current => current.length ? [] : current); return; }
-    if (search.length < 2) { setOptions(current => current.length ? [] : current); return; }
+    if (profile.locationId || search.length < 2) { setOptions(current => current.length ? [] : current); setSearching(false); return; }
+    setSearching(true);
+    setOptions([]);
     const timer = window.setTimeout(() => {
-      setSearching(true);
       api.locations(search).then(result => { if (active) setOptions(result.locations); })
         .catch(reason => { if (active) onError(reason instanceof Error ? reason.message : "Location search is temporarily unavailable."); })
-        .finally(() => { if (active) setSearching(false); });
+        .finally(() => { if (active) { setSearching(false); setCompletedQuery(search); } });
     }, 300);
     return () => { active = false; window.clearTimeout(timer); };
   }, [query, profile.locationId, onError]);
 
   const selectLocation = (location: LocationOption) => {
     onChange({ ...profile, country: "Canada", city: location.city, province: location.province, locationId: location.id, latitude: location.latitude, longitude: location.longitude });
-    setQuery(location.label);
+    setQuery(location.city);
     setOptions([]);
     onError("");
   };
   const updateManual = (key: "city" | "province" | "postalCode", value: string) => {
     onChange({ ...profile, [key]: value, ...(key === "city" || key === "province" ? { locationId: "", latitude: null, longitude: null } : {}) });
+    onError("");
     if (key === "city") setQuery(value);
   };
   const detectNearby = () => {
@@ -256,7 +258,8 @@ function LocationPicker({ profile, onChange, error, onError }: { profile: Profil
     {options.length > 0 && <div role="listbox" aria-label="Location results" style={{ display: "grid", gap: 6 }}>
       {options.map(location => <button key={location.id} type="button" className="secondary" role="option" aria-selected={profile.locationId === location.id} onClick={() => selectLocation(location)} style={{ textAlign: "left" }}>{location.label}</button>)}
     </div>}
-    {!searching && query.trim().length >= 2 && options.length === 0 && !profile.locationId && !error && <p className="success-note" role="status">No validated locations found. Try another spelling or choose your current area.</p>}
+    {!searching && completedQuery === query.trim() && query.trim().length >= 2 && options.length === 0 && !profile.locationId && !error && <p className="success-note" role="status">No validated locations found. Try another spelling or choose your current area.</p>}
+    {options.length >= 100 && <p className="success-note">Type more of the city or community name to narrow these results.</p>}
     {profile.locationId && <p className="success-note" role="status">Verified location selected · {profile.city}, {profile.province}</p>}
     <div className="form-row">
       <label>Postal code <span style={{ fontWeight: 400, color: "#65756b" }}>optional</span><input autoComplete="postal-code" value={profile.postalCode} maxLength={12} onChange={e => updateManual("postalCode", e.target.value)} placeholder="e.g. M5V 2T6" /></label>
@@ -323,10 +326,12 @@ function Onboarding({ account, setAccount, profile, setProfile, email, imageUrl,
     const ownerId = user?.id;
     setBusy(true); setError(""); setSavedMessage("");
     try {
-      const saved = await api.saveProfile(normalizeProfile(profile), nextStep, complete ? { complete: true, consent } : undefined);
+      const submittedProfile = profile;
+      const saved = await api.saveProfile(normalizeProfile(submittedProfile), nextStep, complete ? { complete: true, consent } : undefined);
       if (userIdRef.current !== ownerId) return false;
       setAccount(saved);
-      setProfile(saved.profile);
+      // A delayed save must not erase selections or typing made while it was in flight.
+      setProfile(current => current === submittedProfile ? saved.profile : current);
       if (complete) setLocation("/dashboard", { replace: true });
       else setSavedMessage(isProfile ? "Profile changes saved." : "Progress saved to your account.");
       return true;
@@ -481,10 +486,16 @@ function DeleteAccount() {
 }
 
 function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, synthetic }: {
-  product: Product; saved: boolean; feedback?: FeedbackValue; onSave: () => void;
+  product: Product; saved: boolean; feedback?: FeedbackValue; onSave: () => Promise<void>;
   onFeedback: (value: FeedbackValue) => void; fetchedAt?: string | null; synthetic?: boolean;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const toggleSaved = async () => {
+    if (saving) return;
+    setSaving(true);
+    try { await onSave(); } finally { setSaving(false); }
+  };
   const isSynthetic = synthetic ?? product.synthetic === true;
   const priceCheck = isSynthetic ? undefined : product.priceCheck;
   const priceCheckStatus = !priceCheck || (
@@ -526,7 +537,7 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
         ? <img className="live-product-image" src={product.imageUrl} alt={product.title} onError={() => setImageFailed(true)} />
         : <div className="image-unavailable" role="img" aria-label="Image unavailable"><span>Image unavailable</span></div>}
       <span className="condition">{product.condition || "Condition unknown"}</span>
-      <button className="heart" type="button" aria-label={saved ? `Unsave ${product.title}` : `Save ${product.title}`} aria-pressed={saved} onClick={onSave}><Icon name="heart" /></button>
+      <button className="heart" type="button" aria-label={saved ? `Unsave ${product.title}` : `Save ${product.title}`} aria-pressed={saved} aria-busy={saving} disabled={saving} onClick={toggleSaved}><Icon name="heart" /></button>
     </div>
     <div className="product-content">
       <small>{product.brand || "Brand unreported"} · Casual</small>
@@ -568,7 +579,6 @@ function Portal() {
   const [stale, setStale] = useState(false);
   const [limit, setLimit] = useState(5);
   const [loading, setLoading] = useState(false);
-  const [searchingLive, setSearchingLive] = useState(false);
   const [feedError, setFeedError] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -627,24 +637,6 @@ function Portal() {
       if (errorStatus(reason) === 403) setLocation("/onboarding", { replace: true });
     } finally { if (recommendationRequest.current === requestId && currentUserId.current === ownerId) setLoading(false); }
   };
-  const searchLive = async () => {
-    if (searchingLive || loading) return;
-    const requestId = ++recommendationRequest.current;
-    const ownerId = user?.id;
-    setSearchingLive(true); setFeedError("");
-    try {
-      const result = await api.searchDiscovery();
-      if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
-      setTrialItems((result.trialItems || []).map(product => ({ ...product, synthetic: true, source: "Secondhand", condition: product.condition || "Condition unreported" })));
-      setLiveItems(result.items); setPreviews(result.previews); setLiveCatalog(result.catalog);
-      setLimit(result.limit); setLimitations(result.limitations || []); setFetchedAt(result.fetchedAt);
-      setCached(result.cached); setStale(result.stale);
-    } catch (reason) {
-      if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
-      setStale(true);
-      setFeedError(reason instanceof Error ? reason.message : "Live search failed. Your previous results are still shown.");
-    } finally { if (currentUserId.current === ownerId) setSearchingLive(false); }
-  };
   useEffect(() => {
     if (!account || !account.onboardingComplete) return;
     const ownerId = user?.id;
@@ -655,9 +647,12 @@ function Portal() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account?.onboardingComplete, account?.profile, account?.membership, user?.id]);
 
-  const choose = (next: string) => { setSearch(""); setCategory("All"); setCondition("All"); setLocation(next); };
+  const choose = (next: string) => {
+    // Clicking the current section must not silently clear an active selection.
+    if (next === path) return;
+    setSearch(""); setCategory("All"); setCondition("All"); setLocation(next);
+  };
   const refreshFeed = async () => {
-    if (page === "Discover") return searchLive();
     if (page === "Browse catalog" && browseTab === "live") return loadDiscover();
     if (page === "Browse catalog" || page === "Saved deals") {
       setCatalogError(""); setCatalogLoading(true);
@@ -669,10 +664,21 @@ function Portal() {
     if (!account) return;
     const ownerId = user?.id;
     const wasSaved = account.saved.includes(productId);
-    const nextSaved = wasSaved ? account.saved.filter(id => id !== productId) : [...account.saved, productId];
-    setAccount({ ...account, saved: nextSaved });
-    try { const result = await api.saveItem(productId, !wasSaved); if (currentUserId.current === ownerId) setAccount(current => current ? { ...current, saved: result.saved } : current); }
-    catch (reason) { if (currentUserId.current === ownerId) { setAccount(current => current ? { ...current, saved: account.saved } : current); setFeedError(reason instanceof Error ? reason.message : "This find couldn’t be saved."); } }
+    const patchSaved = (included: boolean) => setAccount(current => {
+      if (!current || currentUserId.current !== ownerId) return current;
+      return { ...current, saved: included ? [...new Set([...current.saved, productId])] : current.saved.filter(id => id !== productId) };
+    });
+    patchSaved(!wasSaved);
+    try {
+      const result = await api.saveItem(productId, !wasSaved);
+      // Merge only this item's result: another concurrent save may finish out of order.
+      if (currentUserId.current === ownerId) patchSaved(result.saved.includes(productId));
+    } catch (reason) {
+      if (currentUserId.current === ownerId) {
+        patchSaved(wasSaved);
+        setFeedError(reason instanceof Error ? reason.message : "This find couldn’t be saved.");
+      }
+    }
   };
   const respond = async (id: string, value: FeedbackValue) => {
     if (!account) return;
@@ -754,12 +760,11 @@ function Portal() {
       {page === "Discover" && limitations.length > 0 && <div className="notice"><strong>About this edit</strong><ul>{limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}
        {page === "Discover" && <div className="live-status"><AlbertaDropTimer /></div>}
        {page === "Browse catalog" && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry demo catalog</button></p>}
-      {feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={loadDiscover}>Reload saved selection</button>{page === "Discover" && <button className="inline-link" onClick={searchLive} disabled={searchingLive}>Retry live search</button>}</p>}
+      {feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={loadDiscover}>Reload saved selection</button></p>}
       {(page === "Discover" || page === "Browse catalog" || page === "Saved deals") && <div className="filters">
         <input aria-label="Search products" placeholder="Search products or styles…" value={search} onChange={e => setSearch(e.target.value)} />
         <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>{["All", ...categories].map(value => <option key={value}>{value}</option>)}</select>
         <div className="chips">{["All", "New", "Secondhand", ...(includeUnknownCondition ? ["Unknown"] : [])].map(value => <button type="button" key={value} aria-pressed={condition === value} className={condition === value ? "selected" : ""} onClick={() => setCondition(value)}>{value}</button>)}</div>
-        {page === "Discover" && <button className="primary" type="button" onClick={searchLive} disabled={loading || searchingLive}>{loading ? "Loading selection…" : searchingLive ? "Searching live products…" : "Search live products"}</button>}
         {page === "Browse catalog" && <button className="secondary" type="button" onClick={() => { setBrowseTab(browseTab === "live" ? "demo" : "live"); setCondition("All"); }}>{browseTab === "live" ? "View fictional demo catalog" : "View live results"}</button>}
          {page === "Browse catalog" && <button className="secondary" type="button" onClick={refreshFeed} disabled={catalogLoading || loading}>{catalogLoading || loading ? "Loading…" : browseTab === "live" ? "Reload saved selection" : "Refresh demo catalog"}</button>}
       </div>}
@@ -780,7 +785,7 @@ function Portal() {
              <p className="section-note">Online listings that match your profile.</p>
              {discoverShown.length + previewShown.length ? <section className="products" aria-label="Live online-market results">
                {[...discoverShown, ...previewShown].map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}
-             </section> : <div className="empty discovery-empty"><strong>{feedError ? "Live results are unavailable right now." : fetchedAt ? "No matching live products in this edit." : "No live search yet."}</strong><p>{feedError ? "Your fictional secondhand trial selection remains available above. Try live search again when you’re ready." : fetchedAt ? "Try adjusting your filters. Your daily secondhand trial is still available above." : "Search only when you choose to. Shopping terms are sent to the provider only after you press Search live products; your identity and exact location are not shared."}</p><button className="primary" type="button" onClick={searchLive} disabled={searchingLive || loading}>{searchingLive ? "Searching live products…" : "Search live products"}</button></div>}
+             </section> : <div className="empty discovery-empty"><strong>{feedError ? "Online results are unavailable right now." : fetchedAt ? "No matching online products in this edit." : "No online listings saved yet."}</strong><p>{fetchedAt ? "Try adjusting your filters. Your daily secondhand trial is still available above." : "Existing online listings appear here when available. Your daily secondhand trial remains separate; opening this page does not start a live search."}</p></div>}
            </section>
          </div> :
         page === "Browse catalog" ? browseTab === "live"

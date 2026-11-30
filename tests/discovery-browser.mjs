@@ -70,9 +70,10 @@ try {
     assert.ok((await trial.boundingBox()).y<(await live.boundingBox()).y);
   }
   assert.equal(searchRequests,0,'Initial load must not search');
-  const searchResult=page.waitForResponse(r=>r.url().endsWith('/api/discovery/search'));
-  await page.getByRole('button',{name:'Search live products',exact:true}).first().click();
-  const response=await searchResult;
+  await expect(page.getByRole('button',{name:/Search live products|Retry live search/i})).toHaveCount(0);
+  // The UI no longer exposes live searches. Keep explicit opt-in API coverage only.
+  const response=cachedOnly?await page.request.get(base+'/api/discovery'):
+    await page.request.post(base+'/api/discovery/search',{data:{}});
   assert.equal(response.status(),200);
   const first=await response.json();
   assert.equal(first.cached,cachedOnly);assert.equal(first.mode,'live-demonstrator');
@@ -89,27 +90,22 @@ try {
   await page.getByRole('button',{name:'Saved deals',exact:false}).click();
   await expect(page.locator('.products article')).toHaveCount(1);
   await page.reload();await expect(page.locator('.products article')).toHaveCount(1);
-  assert.equal(searchRequests,1,'Save/navigation/reload must not search');
+  assert.equal(searchRequests,0,'Save/navigation/reload must not search');
   await page.getByRole('button',{name:'Discover',exact:true}).click();
   await expect(page.locator('.products article').first()).toBeVisible();
   await page.getByRole('button',{name:'Not my style',exact:true}).first().click();
   await expect(page.getByRole('button',{name:'Undo last feedback'})).toBeVisible();
   await page.getByRole('button',{name:'Undo last feedback'}).click();
   await expect(page.getByRole('button',{name:'Undo last feedback'})).toHaveCount(0);
-  assert.equal(searchRequests,1,'Feedback and undo must not search');
-  const cachedResult=page.waitForResponse(r=>r.url().endsWith('/api/discovery/search'));
-  await page.getByRole('button',{name:'Search live products',exact:true}).first().click();
-  assert.equal((await (await cachedResult).json()).cached,true);
+  assert.equal(searchRequests,0,'Feedback and undo must not search');
+  const cachedResult=await page.request.post(base+'/api/discovery/search',{data:{}});
+  assert.equal((await cachedResult.json()).cached,true);
   await trial.locator('.heart').first().click();
   await expect(trial.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
   if(cachedOnly) {
     const state=(await pool.query('SELECT daily_requests FROM upsight_discovery WHERE user_id=$1',[user.id])).rows[0];
     assert.equal(state.daily_requests,0,'Cached tests must not call Serper');
-    await page.route('**/api/discovery/search',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Test outage'})}));
-    await page.getByRole('button',{name:'Search live products',exact:true}).first().click();
-    await expect(page.getByRole('alert')).toContainText('Test outage');
-    await expect(trial.locator('article')).toHaveCount(5);
-    await page.unroute('**/api/discovery/search');
+    await expect(page.getByRole('button',{name:/Search live products|Retry live search/i})).toHaveCount(0);
   }
   const saved=await (await page.request.get(base+'/api/me')).json();
   const trialId=first.trialItems[0].id;

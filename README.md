@@ -2,7 +2,7 @@
 
 Canadian fashion discovery · CAD · **YOUR DAILY CATCH**
 
-Upsight supports independent accounts through Replit-managed Clerk, resumable onboarding, private PostgreSQL shopping profiles, saved finds, and feedback. Discover offers **user-triggered Serper shopping searches** separately from a personalized selection of **180 fictional secondhand fixtures**. Browse remains hidden. There is no scheduler, retailer scraping, payment processing, or AI product generation.
+Upsight supports independent accounts through Replit-managed Clerk, resumable onboarding, private PostgreSQL shopping profiles, saved finds, and feedback. Discover displays cached Serper shopping results separately from a personalized selection of **180 fictional secondhand fixtures**. The live-search button and Browse remain hidden. There is no automatic provider search, scheduler, retailer scraping, payment processing, or AI product generation.
 
 ## Running on Replit
 
@@ -43,7 +43,7 @@ The synthetic catalog has **no verified pickup, shipping coverage, seller distan
 
 ## Live Serper demonstrator
 
-- Click **Search live products** in Discover to search using saved shopping preferences. Page loads, profile updates, Browse/Saved reloads, saves, and feedback do not call Serper.
+- The **Search live products** button is removed. Existing online results remain visible; page loads, profile updates, Browse/Saved reloads, saves, and feedback never call Serper. The protected search API remains available for explicitly opted-in development tests.
 - Results are cached per account/query for 30 minutes. Concurrent clicks are deduplicated; uncached searches have a 30-second cooldown, a five-request/account/UTC-day limit, and a persistent 50-request demonstrator-wide cap. Provider failures conservatively count toward these limits. There is no automatic top-up or reset.
 - Only shopping terms and broad Canada targeting are sent to Serper, not the account identifier, name, email, city, postal code, or precise coordinates.
 - All 180 fictional fixtures are declared secondhand and can populate the daily trial even for profiles that request new online-market products. They stay clearly fictional, use the saved maximum and matching preferences, and occupy separate slots from live products.

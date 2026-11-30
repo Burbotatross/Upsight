@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-11-29 — Saved-state feedback, stable controls and Canadian autocomplete
+
+- Saved hearts now have a distinct filled colour, retain their accessible pressed state and prevent duplicate clicks during a save. Concurrent save responses merge only the affected item.
+- Removed live-search and retry buttons without introducing automatic provider calls; existing cached online listings remain visible.
+- Kept active-page filters intact and prevented delayed profile saves from overwriting newer typing or selections.
+- Corrected NRCan autocomplete to search typed prefixes, expanded official municipality coverage, removed duplicate labels, and retained authoritative server-side validation.
+- Added location unit coverage and signed-in interaction checks for multi-character typing, dropdowns, chips, delayed saves, Calgary/Kamloops, saved filters, reload persistence and mobile layout. Verified 25 unit/database tests, a production build and cached discovery/membership browser flows without spending Serper credits.
+
 ## 2026-11-29 — No-charge Premium membership demonstration
 
 - Added explicit demo Premium confirmation from the sidebar and My Profile, advertising up to 150 matching secondhand finds at an illustrative CAD $9.99/month, with no payment, subscription, or payment details.

@@ -5,7 +5,8 @@ const provinces={
   24:'Quebec',35:'Ontario',46:'Manitoba',47:'Saskatchewan',48:'Alberta',59:'British Columbia',
   60:'Yukon',61:'Northwest Territories',62:'Nunavut',
 };
-const populated=new Set(['CITY','TOWN','VILG','HAM','UNP','IR']);
+// Include municipalities as well as cities, towns and unincorporated communities.
+const populated=new Set(['CITY','TOWN','VILG','HAM','UNP','IR','LTM','STM','UTM','MUN1','MUN2']);
 const cache=new Map();
 function present(item) {
   if(!item||!populated.has(item.concise?.code)||item.category!=='O'||!provinces[item.province?.code]||
@@ -24,9 +25,23 @@ function remember(location) {
   return location;
 }
 export async function findLocations(query) {
-  const params=new URLSearchParams({q:query,concise:[...populated].join(','),category:'O',num:'15'});
+  // NRCan's q is a whole-word search unless a wildcard is supplied.
+  // Treat input as place-name text, not as a provider query expression.
+  const text=query.normalize('NFC').replace(/[^\p{L}\p{N}\s.'’\-]/gu,' ').replace(/\s+/g,' ').trim();
+  if(text.length<2)return [];
+  const params=new URLSearchParams({q:`${text}*`,concise:[...populated].join(','),category:'O',num:'100'});
   const data=await get(`geonames.json?${params}`);
-  return (data.items||[]).map(present).filter(Boolean).map(remember);
+  const normalized=text.toLocaleLowerCase('en-CA');
+  const score=location=>location.city.toLocaleLowerCase('en-CA')===normalized?0:
+    location.city.toLocaleLowerCase('en-CA').startsWith(normalized)?1:2;
+  const seen=new Set();
+  return (data.items||[]).map(present).filter(Boolean)
+    .sort((a,b)=>score(a)-score(b)||a.city.localeCompare(b.city,'en-CA')||a.province.localeCompare(b.province,'en-CA'))
+    .filter(location=>{
+      const key=location.label.toLocaleLowerCase('en-CA');
+      if(seen.has(key))return false;
+      seen.add(key);return true;
+    }).map(remember);
 }
 export async function nearbyLocations(latitude,longitude) {
   const params=new URLSearchParams({lat:String(latitude),lon:String(longitude),radius:'100',
