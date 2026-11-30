@@ -1,4 +1,5 @@
 export const defaults={budget:120,styles:[],categories:[],size:'',shoeSize:'',blockedBrands:[],preferredBrands:[],watch:'',plan:'Free'};
+export const trialLimit=membership=>membership==='Premium'?150:5;
 const categories=['Jackets','Tops','Bottoms','Footwear','Accessories','Knitwear'];
 const styles=['minimal','streetwear','classic','outdoor'];
 export function normalizeProfile(p={}){
@@ -29,5 +30,10 @@ export function rank(products,raw={},feedback={}){
   ranked.push({...x,score,scoreParts,explanation:reasons.join(' · '),sizeStatus:x.category==='Accessories'?'One size / check fit':!size||!x.sizes?'Size unverified':`Sample lists size ${size}`});
  }
  ranked.sort((a,b)=>b.score-a.score||a.price-b.price||a.id.localeCompare(b.id));
- const seen=new Set(),brandCounts={};return ranked.filter(x=>{const key=`${x.title}|${x.brand}|${x.condition}`;if(seen.has(key)||(brandCounts[x.brand]||0)>=5)return false;seen.add(key);brandCounts[x.brand]=(brandCounts[x.brand]||0)+1;return true;}).slice(0,p.plan==='Premium'?25:5);
+ const seen=new Set(),brandCounts={};return ranked.filter(x=>{
+  // Premium demo entries may share a title/brand but have distinct sample sizes and prices.
+  const key=p.plan==='Premium'?x.id:`${x.title}|${x.brand}|${x.condition}`;
+  if(seen.has(key)||(p.plan!=='Premium'&&(brandCounts[x.brand]||0)>=5))return false;
+  seen.add(key);brandCounts[x.brand]=(brandCounts[x.brand]||0)+1;return true;
+ }).slice(0,trialLimit(p.plan));
 }

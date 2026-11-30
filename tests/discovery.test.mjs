@@ -123,6 +123,20 @@ test('read-only loads never search; click searches, concurrent clicks deduplicat
   assert.equal(h.calls,2);
 });
 
+test('demo Premium unlocks 150 eligible trial finds without increasing provider requests or losing saved IDs',async()=>{
+  const h=harness();
+  h.account.profile={...profile,maxBudget:1000,preferredBrands:[],categories:[]};
+  h.account.membership='Premium';h.account.saved=['demo-179'];
+  const premium=await h.service.read(h.account);
+  assert.equal(premium.trialItems.length,150);
+  assert.equal(premium.limit,25,'Online-market allowance remains separate from trial membership');
+  assert.ok(premium.trialItems.every(x=>x.synthetic&&x.condition==='Secondhand'));
+  h.account.membership='Free';
+  assert.equal((await h.service.read(h.account)).trialItems.length,5);
+  assert.deepEqual(h.account.saved,['demo-179']);
+  assert.equal(h.calls,0);assert.equal(h.requests,0);
+});
+
 test('Bank of Canada rates are validated, cached, deduplicated and never fabricated on failure',async()=>{
   let calls=0,now=Date.parse('2026-11-29T12:00:00Z');
   const getRate=createExchangeRateProvider({clock:()=>now,fetcher:async()=>{calls++;return {ok:true,json:async()=>({observations:[{d:'2026-11-27',FXUSDCAD:{v:'1.4247'}}]})};}});

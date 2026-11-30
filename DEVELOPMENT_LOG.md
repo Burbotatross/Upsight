@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-11-29 — No-charge Premium membership demonstration
+
+- Added explicit demo Premium confirmation from the sidebar and My Profile, advertising up to 150 matching secondhand finds at an illustrative CAD $9.99/month, with no payment, subscription, or payment details.
+- Persisted each authenticated account's demo membership independently; My Profile can return to Free without changing saved finds, feedback, or shopping preferences.
+- Raised the secondhand trial cap to 150 for Premium while preserving hard budget, size and brand exclusions. Online-market caps and provider request limits remain unchanged; switching plans never calls Serper.
+- Removed the demo catalog refresh button from Saved Deals.
+- Verified all 23 unit/HTTP/database tests, production build, and signed-in desktop/mobile flows: cancellation, confirmation, 150 eligible entries, reload persistence, profile downgrade, unsaved-edit preservation, and saved finds surviving the downgrade. The browser check used isolated cached fixtures and no Serper calls.
+
 ## 2026-11-29 — Secondhand daily trial and market price comparisons
 
 - Declared every fictional trial fixture secondhand while preserving stable saved-product IDs and sample prices.

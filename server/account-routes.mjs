@@ -1,7 +1,7 @@
 import {Router} from 'express';
 import {z} from 'zod';
 import {catalog} from './catalog.mjs';
-import {rank} from './ranking.mjs';
+import {rank,trialLimit} from './ranking.mjs';
 import {profileDefaults,profileUpdateSchema,assertComplete,recommendationProfile,accountView} from './profile.mjs';
 import {findLocations,nearbyLocations,validateLocation} from './locations.mjs';
 import {createDiscoveryService} from './discovery-service.mjs';
@@ -51,6 +51,17 @@ export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,find
     if(row.status!=='active')return res.status(409).json({error:'Account deletion is pending. Retry deleting your account.'});
     res.json(accountView(row,verified));
   }));
+  router.put('/demo-membership',requireAccount,asyncRoute(async(req,res)=>{
+    // An explicitly opted-in simulator, not a paid entitlement or billing integration.
+    const {membership}=z.object({
+      membership:z.enum(['Free','Premium']),demoConsent:z.literal(true),
+    }).strict().parse(req.body);
+    const verified=await identity(req.userId);
+    const {rows}=await pool.query(`UPDATE upsight_accounts SET membership=$2,updated_at=now()
+      WHERE user_id=$1 AND status='active' RETURNING *`,[req.userId,membership]);
+    if(!rows[0])return res.status(409).json({error:'Account is no longer available.'});
+    res.json(accountView(rows[0],verified));
+  }));
   router.put('/me',requireAccount,asyncRoute(async(req,res)=>{
     const input=profileUpdateSchema.parse(req.body);
     let profile;
@@ -80,7 +91,7 @@ export function createAccountRouter({getAuth,clerkClient,pool,ensureAccount,find
     if(!req.account.onboarding_complete)return res.status(403).json({error:'Confirm your shopping profile first.'});
     const profile={...structuredClone(profileDefaults),...req.account.profile};
     res.json({items:rank(catalog,recommendationProfile(profile,req.account.membership),req.account.feedback),
-      limit:req.account.membership==='Premium'?25:5,mode:'synthetic-demo',
+      limit:trialLimit(req.account.membership),mode:'synthetic-demo',
       limitations:['Synthetic products have no verified pickup, shipping, local inventory, distance, or secondhand condition detail. These preferences are saved for future authorized sources; no local availability is claimed.']});
   }));
   router.put('/saved/:id',requireAccount,asyncRoute(async(req,res)=>{

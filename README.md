@@ -2,7 +2,7 @@
 
 Canadian fashion discovery · CAD · **YOUR DAILY CATCH**
 
-Upsight supports independent accounts through Replit-managed Clerk, resumable onboarding, private PostgreSQL shopping profiles, saved finds, and feedback. Discover now offers **user-triggered Serper shopping searches**. Its genuine search results are separate from the **180 fictional fixtures** still available in Browse's demo catalog. There is no scheduler, retailer scraping, payment processing, or AI product generation.
+Upsight supports independent accounts through Replit-managed Clerk, resumable onboarding, private PostgreSQL shopping profiles, saved finds, and feedback. Discover offers **user-triggered Serper shopping searches** separately from a personalized selection of **180 fictional secondhand fixtures**. Browse remains hidden. There is no scheduler, retailer scraping, payment processing, or AI product generation.
 
 ## Running on Replit
 
@@ -28,7 +28,8 @@ New verified users enter six-step onboarding: personal details, validated Canadi
 - Profiles, onboarding status, consent, membership, saved IDs, and feedback live in `upsight_accounts`, keyed by the Clerk identifier. No authentication passwords are stored in PostgreSQL.
 - Every private read and write is scoped to the authenticated user. Cross-origin browser mutations are rejected.
 - Previous anonymous local-storage data is not silently imported into accounts, to avoid mixing people using the same browser.
-- New accounts default to **Free**. Membership is server-owned. The daily secondhand trial is capped at 5 for Free and 25 for Premium; the separate online-market selection has its own equal cap. There is no demo plan switch or payment processing.
+- New accounts default to **Free**. The daily secondhand trial is capped at 5 for Free and 150 for demo Premium, subject to saved budget/size/exclusion constraints and available fixtures. Both the sidebar and My Profile offer an explicitly confirmed demo upgrade. The advertised CAD $9.99/month is illustrative only: no payment details, charge, or subscription are created. My Profile can switch back to Free; profile, saved finds and feedback remain unchanged.
+- Online-market selection caps remain separate (5 Free / 25 Premium). Membership changes reload the trial selection without calling Serper or increasing search allowances.
 - Private search caches and saved product snapshots live in `upsight_discovery` and are erased on account deletion. The non-personal `upsight_discovery_budget` counter survives account deletion and restarts.
 - Profile pictures and authentication email are managed by Clerk. A profile's email is the verified primary account email.
 

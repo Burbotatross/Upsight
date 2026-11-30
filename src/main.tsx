@@ -5,6 +5,7 @@ import { publishableKeyFromHost } from "@clerk/react/internal";
 import { shadcn } from "@clerk/themes";
 import { Redirect, Route, Router as WouterRouter, Switch, useLocation } from "wouter";
 import { api } from "./api";
+import DemoMembershipControl from "./DemoMembershipControl";
 import ProductArt from "./ProductArt";
 import type { Account, FeedbackValue, LocationOption, Product, Profile } from "./types";
 import { initialProfile } from "./types";
@@ -303,8 +304,8 @@ function stepTitle(step: number) {
   return ["A little about you.", "Where do you like to look?", "Choose your sources.", "Your fit, your feel.", "A few good-to-knows.", "Take a look, then make it yours."][step] || "Your profile";
 }
 
-function Onboarding({ account, setAccount, profile, setProfile, email, imageUrl, imageError, onImageUpload, imageBusy, isProfile = false }: {
-  account: Account; setAccount: React.Dispatch<React.SetStateAction<Account | null>>; profile: Profile; setProfile: React.Dispatch<React.SetStateAction<Profile>>; email: string; imageUrl: string; imageError: string; onImageUpload: (file: File) => void; imageBusy: boolean; isProfile?: boolean;
+function Onboarding({ account, setAccount, profile, setProfile, email, imageUrl, imageError, onImageUpload, imageBusy, isProfile = false, onMembershipChange }: {
+  account: Account; setAccount: React.Dispatch<React.SetStateAction<Account | null>>; profile: Profile; setProfile: React.Dispatch<React.SetStateAction<Profile>>; email: string; imageUrl: string; imageError: string; onImageUpload: (file: File) => void; imageBusy: boolean; isProfile?: boolean; onMembershipChange?: (membership: Account["membership"]) => Promise<boolean>;
 }) {
   const [, setLocation] = useLocation();
   const { user } = useUser();
@@ -381,7 +382,12 @@ function Onboarding({ account, setAccount, profile, setProfile, email, imageUrl,
       <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="watch" /><ProfileControl profile={profile} onChange={setProfile} name="watchlist" /></div>
       <button className="primary" type="button" disabled={busy} onClick={saveProfileChanges}>{busy ? "Saving…" : "Save profile changes"}</button>
       {savedMessage && <p role="status" className="success-note">{savedMessage}</p>}
-      <div className="danger-zone"><h3>Membership</h3><p>Your current membership is <strong>{account.membership}</strong>. Your plan and recommendation limit are managed by Upsight.</p></div>
+      <section className="profile-membership" aria-labelledby="profile-membership-title">
+        <div className="membership-section-heading"><div><span className="membership-kicker">ACCOUNT / DEMO ONLY</span><h3 id="profile-membership-title">Membership</h3></div><span className="membership-state">{account.membership}</span></div>
+        {account.membership === "Free"
+          ? <><p>Try a larger daily secondhand edit in the Premium demo. Your online-market results stay separate.</p><DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange!} placement="profile" /></>
+          : <><p>Premium demo is active: up to 150 daily secondhand finds. No subscription or payment is attached to this account.</p><DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange!} placement="profile" /></>}
+      </section>
       <DeleteAccount />
     </>;
     if (step === 0) return <>
@@ -647,7 +653,7 @@ function Portal() {
     loadDiscover();
   // Account readiness/user identity changes only; profile edits are persisted before recommendations refresh.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account?.onboardingComplete, account?.profile, user?.id]);
+  }, [account?.onboardingComplete, account?.profile, account?.membership, user?.id]);
 
   const choose = (next: string) => { setSearch(""); setCategory("All"); setCondition("All"); setLocation(next); };
   const refreshFeed = async () => {
@@ -698,6 +704,14 @@ function Portal() {
     catch (reason) { setImageError(reason instanceof Error ? reason.message : "Your picture couldn’t be updated."); }
     finally { setImageBusy(false); }
   };
+  const updateDemoMembership = async (membership: Account["membership"]): Promise<boolean> => {
+    const ownerId = user?.id;
+    if (!ownerId || currentUserId.current !== ownerId) return false;
+    const updatedAccount = await api.setDemoMembership(membership);
+    if (currentUserId.current !== ownerId) return false;
+    setAccount(current => current && currentUserId.current === ownerId ? { ...current, membership: updatedAccount.membership } : current);
+    return true;
+  };
 
   if (!isLoaded || accountLoading || (user && accountOwner !== user.id)) return <LoadingPage message="Restoring your private Upsight profile." />;
   if (!isSignedIn || !user) return <Redirect to="/" />;
@@ -706,8 +720,8 @@ function Portal() {
     return <div className="layout"><aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div><div className="side-bottom"><strong>Private by design</strong><p>Your choices stay with your account.</p></div></aside><Onboarding account={account} setAccount={setAccount} profile={profile} setProfile={setProfile} email={account.email} imageUrl={user.imageUrl || account.imageUrl} imageError={imageError} onImageUpload={uploadImage} imageBusy={imageBusy} /></div>;
   }
   if (path === "/profile") return <div className="layout">
-    <Sidebar page={page} account={account} choose={choose} signOut={signOut} />
-    <div><Onboarding account={account} setAccount={setAccount} profile={profile} setProfile={setProfile} email={account.email} imageUrl={user.imageUrl || account.imageUrl} imageError={imageError} onImageUpload={uploadImage} imageBusy={imageBusy} isProfile /></div>
+     <Sidebar page={page} account={account} choose={choose} signOut={signOut} onMembershipChange={updateDemoMembership} />
+     <div><Onboarding account={account} setAccount={setAccount} profile={profile} setProfile={setProfile} email={account.email} imageUrl={user.imageUrl || account.imageUrl} imageError={imageError} onImageUpload={uploadImage} imageBusy={imageBusy} isProfile onMembershipChange={updateDemoMembership} /></div>
   </div>;
 
   const unknownCondition = (product: Product) => !product.condition || ["unknown", "unverified"].includes(product.condition.toLowerCase());
@@ -731,15 +745,15 @@ function Portal() {
   })).filter((product, index, all) => account.saved.includes(product.id) && all.findIndex(item => item.id === product.id) === index);
   const savedShown = savedProducts.filter(matches);
   return <div className="layout">
-    <Sidebar page={page} account={account} choose={choose} signOut={signOut} />
+    <Sidebar page={page} account={account} choose={choose} signOut={signOut} onMembershipChange={updateDemoMembership} />
     <main>
       <header><span>THE DAILY EDIT / {page.toUpperCase()}</span><span className="pill">{account.membership} · CAD</span></header>
       <h1>{page === "Discover" ? "Discover your next find." : page === "Saved deals" ? "Your saved finds." : page === "Browse catalog" ? "Explore fashion finds." : "Make it yours."}</h1>
       <p className="subtitle">{page === "Discover" ? "A curation of new finds in unique places. Cultured to your taste." : page === "Saved deals" ? "A personal shortlist, saved to your account, with each find’s source clearly noted." : "Review your current live edit alongside a separate fictional demo catalog."}</p>
-      {page === "Discover" && <div className="summary"><div><strong>{loading ? "…" : `${trialItems.length} / ${account.membership === "Premium" ? 25 : 5}`}</strong><small>Daily secondhand trial · {account.membership}</small></div><div><strong>CAD {profile.maxBudget}</strong><small>Maximum per item · live market check</small></div><div><strong>CAD {profile.budget}</strong><small>Flexible budget guide</small></div><button className="primary" onClick={() => choose("/profile")}>Edit My Profile</button></div>}
+      {page === "Discover" && <div className="summary"><div><strong>{loading ? "…" : `${trialItems.length} / ${account.membership === "Premium" ? 150 : 5}`}</strong><small>Daily secondhand trial · {account.membership}</small></div><div><strong>CAD {profile.maxBudget}</strong><small>Maximum per item · live market check</small></div><div><strong>CAD {profile.budget}</strong><small>Flexible budget guide</small></div><button className="primary" onClick={() => choose("/profile")}>Edit My Profile</button></div>}
       {page === "Discover" && limitations.length > 0 && <div className="notice"><strong>About this edit</strong><ul>{limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}
        {page === "Discover" && <div className="live-status"><AlbertaDropTimer /></div>}
-      {(page === "Browse catalog" || page === "Saved deals") && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry demo catalog</button></p>}
+       {page === "Browse catalog" && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry demo catalog</button></p>}
       {feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={loadDiscover}>Reload saved selection</button>{page === "Discover" && <button className="inline-link" onClick={searchLive} disabled={searchingLive}>Retry live search</button>}</p>}
       {(page === "Discover" || page === "Browse catalog" || page === "Saved deals") && <div className="filters">
         <input aria-label="Search products" placeholder="Search products or styles…" value={search} onChange={e => setSearch(e.target.value)} />
@@ -747,7 +761,7 @@ function Portal() {
         <div className="chips">{["All", "New", "Secondhand", ...(includeUnknownCondition ? ["Unknown"] : [])].map(value => <button type="button" key={value} aria-pressed={condition === value} className={condition === value ? "selected" : ""} onClick={() => setCondition(value)}>{value}</button>)}</div>
         {page === "Discover" && <button className="primary" type="button" onClick={searchLive} disabled={loading || searchingLive}>{loading ? "Loading selection…" : searchingLive ? "Searching live products…" : "Search live products"}</button>}
         {page === "Browse catalog" && <button className="secondary" type="button" onClick={() => { setBrowseTab(browseTab === "live" ? "demo" : "live"); setCondition("All"); }}>{browseTab === "live" ? "View fictional demo catalog" : "View live results"}</button>}
-        {(page === "Browse catalog" || page === "Saved deals") && <button className="secondary" type="button" onClick={refreshFeed} disabled={catalogLoading || loading}>{catalogLoading || loading ? "Loading…" : page === "Browse catalog" && browseTab === "live" ? "Reload saved selection" : "Refresh demo catalog"}</button>}
+         {page === "Browse catalog" && <button className="secondary" type="button" onClick={refreshFeed} disabled={catalogLoading || loading}>{catalogLoading || loading ? "Loading…" : browseTab === "live" ? "Reload saved selection" : "Refresh demo catalog"}</button>}
       </div>}
        {page === "Discover" && <label className="unknown-toggle"><input type="checkbox" checked={includeUnknownCondition} onChange={e => { setIncludeUnknownCondition(e.target.checked); if (!e.target.checked && condition === "Unknown") setCondition("All"); }} /> Include items with unknown condition <span>Daily trial stays visible regardless.</span></label>}
       {page === "Browse catalog" && <div className="browse-mode"><strong>{browseTab === "live" ? "Live results" : "Fictional demo catalog"}</strong><span>{browseTab === "live" ? "Current search only; historical results are not added to this list." : "Illustrative fixtures only — not retailer offers."}</span></div>}
@@ -756,7 +770,7 @@ function Portal() {
         page === "Browse catalog" && catalogLoading && browseTab === "demo" ? <div className="skeleton" role="status" aria-label="Loading demo catalog" /> :
          page === "Discover" ? <div className="discovery-sections">
            <section className="result-section trial-section">
-             <div className="section-heading"><div><h2>Today's Curated Finds</h2></div><span>{trialShown.length} of {account.membership === "Premium" ? 25 : 5}</span></div>
+              <div className="section-heading"><div><h2>Today's Curated Finds</h2></div><span>{trialShown.length} of {account.membership === "Premium" ? 150 : 5}</span></div>
              <p className="section-note">A fictional trial selection to help you explore Upsight. Every item here is secondhand; these are not retailer offers. This selection is separate from live market results and does not use your live-search allowance.</p>
              {trialShown.length ? <section className="products" aria-label="Fictional secondhand daily trial">{trialShown.map(product => <ProductCard key={product.id} product={product} synthetic saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} />)}</section>
                : <div className="empty"><strong>No matching finds in today’s trial edit.</strong><p>Try adjusting filters. The daily secondhand selection remains separate from live market results.</p></div>}
@@ -785,11 +799,11 @@ function Portal() {
   </div>;
 }
 
-function Sidebar({ page, account, choose, signOut }: { page: string; account: Account; choose: (value: string) => void; signOut: (options?: { redirectUrl?: string }) => Promise<void> }) {
+function Sidebar({ page, account, choose, signOut, onMembershipChange }: { page: string; account: Account; choose: (value: string) => void; signOut: (options?: { redirectUrl?: string }) => Promise<void>; onMembershipChange: (membership: Account["membership"]) => Promise<boolean> }) {
   const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Saved deals", path: "/saved", icon: "heart" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
   return <aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div>
     <nav aria-label="Main navigation">{nav.map(item => <button key={item.path} className={page === item.label ? "nav active" : "nav"} onClick={() => choose(item.path)}><Icon name={item.icon} />{item.label}{item.label === "Saved deals" && account.saved.length > 0 && <small>{account.saved.length}</small>}</button>)}</nav>
-    <div className="side-bottom"><strong>{account.membership} membership</strong><p>{account.membership === "Free" ? "Your daily discovery, in a considered preview." : "Your membership is managed by Upsight."}</p><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
+    <div className="side-bottom"><strong>{account.membership} membership · demo</strong><p>{account.membership === "Free" ? "Your daily discovery, in a considered preview." : "Premium demo · up to 150 daily secondhand finds."}</p><DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange} placement="sidebar" /><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
   </aside>;
 }
 

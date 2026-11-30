@@ -34,7 +34,7 @@ test('private account routes reject unauthenticated requests',async()=>{
   const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
   try {
     const base=`http://127.0.0.1:${server.address().port}/api`;
-    for(const [path,method] of [['/me','GET'],['/me','PUT'],['/me','DELETE'],['/recommendations','POST'],['/feedback','PUT'],['/saved/demo-1','PUT']]) {
+    for(const [path,method] of [['/me','GET'],['/me','PUT'],['/me','DELETE'],['/demo-membership','PUT'],['/recommendations','POST'],['/feedback','PUT'],['/saved/demo-1','PUT']]) {
       const result=await fetch(base+path,{method,headers:{'Content-Type':'application/json'},...(method==='GET'?{}:{body:'{}'})});
       assert.equal(result.status,401,`${method} ${path}`);
     }
@@ -103,8 +103,25 @@ test('development PostgreSQL keeps two accounts isolated and persists profile/sa
     assert.equal((await call(b,'/feedback','PUT',{feedback:{[live[0].id]:'like'}})).status,400);
     assert.ok((await call(a,'/discovery')).data.catalog.some(x=>x.id===live[0].id));
     assert.ok(!(await call(b,'/me')).data.saved.includes(live[0].id));
-    await pool.query("UPDATE upsight_accounts SET membership='Premium' WHERE user_id=$1",[a]);
-    assert.equal((await call(a,'/recommendations','POST',{profile:{plan:'Free'}})).data.limit,25);
+    // Only the explicit demo simulator may change membership; no billing is involved.
+    assert.equal((await call(a,'/demo-membership','PUT',{membership:'Premium'})).status,400);
+    assert.equal((await call(a,'/demo-membership','PUT',{membership:'Premium',demoConsent:false})).status,400);
+    assert.equal((await call(a,'/demo-membership','PUT',{membership:'Premium',demoConsent:true,userId:b})).status,400);
+    const crossPlan=await fetch(base+'/demo-membership',{method:'PUT',headers:{
+      'x-test-identity':a,'Content-Type':'application/json',Origin:'https://attacker.example'},
+      body:JSON.stringify({membership:'Premium',demoConsent:true})});
+    assert.equal(crossPlan.status,403);
+    const beforeUpgrade=(await call(a,'/me')).data;
+    assert.equal((await call(a,'/demo-membership','PUT',{membership:'Premium',demoConsent:true})).data.membership,'Premium');
+    assert.equal((await call(a,'/recommendations','POST',{profile:{plan:'Free'}})).data.limit,150);
+    const afterUpgrade=(await call(a,'/me')).data;
+    assert.deepEqual(afterUpgrade.saved,beforeUpgrade.saved);
+    assert.deepEqual(afterUpgrade.feedback,beforeUpgrade.feedback);
+    assert.deepEqual(afterUpgrade.profile,beforeUpgrade.profile);
+    assert.equal((await call(b,'/me')).data.membership,'Free');
+    assert.equal((await call(a,'/demo-membership','PUT',{membership:'Free',demoConsent:true})).data.membership,'Free');
+    assert.equal((await call(a,'/recommendations','POST',{})).data.limit,5);
+    assert.deepEqual((await call(a,'/me')).data.saved,beforeUpgrade.saved);
     assert.equal((await call(a,'/me','DELETE',{confirmation:'no'})).status,400);
     assert.equal((await call(a,'/me','DELETE',{confirmation:'DELETE'})).status,200);
     assert.ok(deleted.includes(a));assert.equal(await findAccount(a),undefined);assert.ok(await findAccount(b));

@@ -24,6 +24,8 @@ export const api = {
   me: () => request<Account>("/api/me", {}, "We couldn’t load your account. Refresh to try again."),
   saveProfile: (profile: Profile, step: number, options?: { complete?: boolean; consent?: boolean }) =>
     request<Account>("/api/me", { method: "PUT", body: JSON.stringify({ profile, step, ...options }) }, "Your changes couldn’t be saved."),
+  setDemoMembership: (membership: "Premium" | "Free") =>
+    request<Account>("/api/demo-membership", { method: "PUT", body: JSON.stringify({ membership, demoConsent: true }) }, "Your demo membership couldn’t be updated."),
   catalog: () => request<import("./types").Product[]>("/api/catalog", {}, "Catalog unavailable. Refresh to retry."),
   recommendations: () =>
     request<{ items: import("./types").Product[]; limit: number; mode: string; limitations: string[] }>("/api/recommendations", {
