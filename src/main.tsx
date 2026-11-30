@@ -505,17 +505,15 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
     ? `Sample sizes: ${product.sizes?.join(", ") || "Unknown"}`
     : `Size unverified${product.sizes?.length ? ` · provider reports ${product.sizes.join(", ")}` : ""}`;
   const comparisonText = priceCheckStatus === "usd-may-exceed"
-    ? `Unverified price · CAD interpretation ${cadPrice || "unavailable"} · USD → CAD ${convertedPrice || "unavailable"}`
+    ? "Unverified price"
     : priceCheckStatus === "over-budget" ? "Above your maximum"
       : priceCheckStatus === "unavailable" ? "Budget check unavailable"
-        : priceCheck?.currencyAssumed
-          ? `CAD interpretation ${cadPrice || "unavailable"} · USD interpretation ${convertedPrice || "unavailable"} · Bank of Canada ${priceCheck.rateDate || "rate date unavailable"}`
-          : product.currency === "USD"
-            ? `USD → CAD ${convertedPrice || "unavailable"} · Bank of Canada ${priceCheck?.rateDate || "rate date unavailable"}`
-            : null;
+        : null;
   const explanation = isSynthetic
     ? product.explanation?.replace(/Within your CAD [\d,.]+ budget\s*·?\s*/i, "").trim()
-    : product.explanation;
+    : product.explanation?.split(" · ").filter(reason =>
+      !/^(Within CAD\b|Within your CAD\b|Reported price within CAD\b|Currency or price unconfirmed|Budget check unavailable|USD interpretation exceeds your CAD maximum)/i.test(reason.trim()),
+    ).join(" · ");
   return <article className={`product-card ${isSynthetic ? "is-demo" : "is-live"}`}>
     <div className="image-wrap">
       {isSynthetic ? <ProductArt p={product} /> : product.imageUrl && !imageFailed

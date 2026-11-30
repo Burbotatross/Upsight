@@ -60,7 +60,7 @@ try {
     await expect(live.locator('.price-check-warning')).toContainText('Unverified price');
     await expect(live.locator('.product-content > small')).toHaveCount(3);
     assert.ok((await live.locator('.product-content > small').allTextContents()).every(x=>x.endsWith('· Casual')));
-    await expect(live.getByText(/CAD interpretation CAD 19.90 · USD interpretation CAD 28.36/)).toBeVisible();
+    await expect(live.getByText(/CAD interpretation|Within CAD/)).toHaveCount(0);
     await expect(live.locator('.verification')).toHaveCount(0);
     assert.ok(await live.locator('.match').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).backgroundColor==='rgba(0, 0, 0, 0)')));
     assert.ok((await trial.boundingBox()).y<(await live.boundingBox()).y);
