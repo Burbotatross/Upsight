@@ -1,0 +1,30 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "dNGnogT4U6eK50WkZermT"
+uri = "file://generated-artifacts/upsight-logo-dark.png"
+type = "image"
+title = "Upsight logo — dark wordmark"
+description = "Transparent PNG logo for use on light backgrounds."
+logical_id = "03457091-2df8-404d-9510-ceb589d7ed68"
+content_hash = "sha256:a1c657fa764b04c44ec3df67d24471640bee795a783061ba6d3ab85d1e04053f"
+size = 12873
+mtime_ms = 1796019813290
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:63538f70-a5e8-4334-9ea9-8843cde4307e/03457091-2df8-404d-9510-ceb589d7ed68/4ebebdee-9e6e-4e12-b21e-219a9725e998"
+storage_version_token = "1796019832049603"
+content_type = "image/png"
+
+[[outputs]]
+id = "0dPlhgtEsb0ZWh-scXDKB"
+uri = "file://generated-artifacts/upsight-logo-mint.png"
+type = "image"
+title = "Upsight logo — mint wordmark"
+description = "Transparent PNG logo for use on dark backgrounds."
+logical_id = "c88a0f74-3012-4eba-8455-579b65ef65f0"
+content_hash = "sha256:4dc1a674452146859be04475c4b5e01d34113fd0cee3f5a82389cb336afc5152"
+size = 12663
+mtime_ms = 1796019813494
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:63538f70-a5e8-4334-9ea9-8843cde4307e/c88a0f74-3012-4eba-8455-579b65ef65f0/952a56a5-c356-4c68-970d-0c867d03376c"
+storage_version_token = "1796019832511481"
+content_type = "image/png"
