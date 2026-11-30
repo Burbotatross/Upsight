@@ -86,6 +86,8 @@ article{background:var(--surface);border:1px solid #e1e2da;border-radius:12px;ov
 .auth-footnote{font-size:12px;color:#7c897f;text-align:center;margin-top:18px}
 .landing{min-height:100dvh}
 .landing-nav{padding:20px clamp(20px,6vw,84px);display:flex;align-items:center;justify-content:space-between}
+.landing-brand{display:flex;align-items:center;gap:12px}
+.demo-badge{display:inline-flex;align-items:center;padding:4px 9px;border:1px solid #9daf9f;border-radius:5px;color:#355744;background:#e9f3e8;font-size:11px;font-weight:600;line-height:1.2}
 .landing-nav .logo{color:var(--deep)}
 .landing-nav .logo span{color:var(--deep)}
 .landing-links{display:flex;align-items:center;gap:12px}

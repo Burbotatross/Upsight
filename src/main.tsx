@@ -167,7 +167,7 @@ function Landing() {
   if (isSignedIn && error) return <div className="loading-shell"><div><p className="error-box" role="alert">{error}</p><button className="primary" onClick={() => window.location.reload()}>Try again</button></div></div>;
   return <div className="landing">
     <div className="landing-nav">
-      <Brand dark />
+      <div className="landing-brand"><Brand dark /><span className="demo-badge">Demo</span></div>
       <div className="landing-links"><a className="text-link" href={`${basePath}/sign-in`}>Sign in</a><a className="primary" href={`${basePath}/sign-up`}>Create your account</a></div>
     </div>
     <section className="hero">
