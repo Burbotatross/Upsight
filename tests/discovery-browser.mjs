@@ -42,13 +42,27 @@ try {
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
   const trial=page.getByRole('region',{name:'Fictional secondhand daily trial'});
   const live=page.getByRole('region',{name:'Live online-market results'});
+  await expect(page.getByText("A curation of new finds in unique places. Cultured to your taste.")).toBeVisible();
+  await expect(page.getByRole('heading',{name:"Today's Curated Finds"})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Online market results'})).toBeVisible();
+  await expect(page.getByText('Online listings that match your profile.')).toBeVisible();
+  await expect(page.getByText('Time Until Next Drop')).toBeVisible();
+  assert.match(await page.locator('.drop-timer time').getAttribute('datetime'),/^\d{2}:\d{2}:\d{2}$/);
+  await expect(page.getByText('YOUR DAILY SECONDHAND EDIT')).toHaveCount(0);
+  await expect(page.getByText('SEPARATE LIVE MARKET COMPARISON')).toHaveCount(0);
   await expect(trial.locator('article')).toHaveCount(5);
   assert.ok((await trial.locator('.condition').allTextContents()).every(x=>x==='Secondhand'));
+  assert.ok((await trial.locator('.product-content > small').allTextContents()).every(x=>x.endsWith('· Casual')));
+  await expect(trial.getByText(/Within your CAD .* budget/)).toHaveCount(0);
   if(cachedOnly) {
     await expect(live.locator('article')).toHaveCount(3);
-    await expect(live.getByText('Unverified price',{exact:true})).toHaveCount(1);
-    await expect(live.getByText('Within budget under CAD and USD interpretations',{exact:true})).toHaveCount(1);
-    await expect(live.getByText(/USD → CAD: CAD 28/)).toBeVisible();
+    await expect(live.locator('.price-check-warning')).toHaveCount(1);
+    await expect(live.locator('.price-check-warning')).toContainText('Unverified price');
+    await expect(live.locator('.product-content > small')).toHaveCount(3);
+    assert.ok((await live.locator('.product-content > small').allTextContents()).every(x=>x.endsWith('· Casual')));
+    await expect(live.getByText(/CAD interpretation CAD 19.90 · USD interpretation CAD 28.36/)).toBeVisible();
+    await expect(live.locator('.verification')).toHaveCount(0);
+    assert.ok(await live.locator('.match').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).backgroundColor==='rgba(0, 0, 0, 0)')));
     assert.ok((await trial.boundingBox()).y<(await live.boundingBox()).y);
   }
   assert.equal(searchRequests,0,'Initial load must not search');

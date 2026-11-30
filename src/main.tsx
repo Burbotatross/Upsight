@@ -112,6 +112,36 @@ function errorStatus(error: unknown): number | undefined {
   return error && typeof error === "object" && "status" in error ? Number((error as { status: unknown }).status) : undefined;
 }
 
+function albertaMidnight(now: number): number {
+  const zone = "America/Edmonton";
+  const dateFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
+  const parts = Object.fromEntries(dateFormatter.formatToParts(now).map(part => [part.type, part.value]));
+  const tomorrow = new Date(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day) + 1));
+  const targetUtc = Date.UTC(tomorrow.getUTCFullYear(), tomorrow.getUTCMonth(), tomorrow.getUTCDate());
+  const clockFormatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  });
+  const localAtUtc = Object.fromEntries(clockFormatter.formatToParts(targetUtc).map(part => [part.type, part.value]));
+  const localAsUtc = Date.UTC(
+    Number(localAtUtc.year), Number(localAtUtc.month) - 1, Number(localAtUtc.day),
+    Number(localAtUtc.hour), Number(localAtUtc.minute), Number(localAtUtc.second),
+  );
+  return targetUtc - (localAsUtc - targetUtc);
+}
+
+function AlbertaDropTimer() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+  const seconds = Math.max(0, Math.ceil((albertaMidnight(now) - now) / 1000));
+  const time = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, "0")).join(":");
+  return <div className="drop-timer"><span>Time Until Next Drop</span><time aria-label={`${time} until next drop in Alberta`} dateTime={time}>{time}</time></div>;
+}
+
 function Landing() {
   const { isLoaded, isSignedIn } = useUser();
   const [, setLocation] = useLocation();
@@ -456,7 +486,6 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
     ((product.currency === "USD" ? priceCheck.usdEquivalentCad == null || priceCheck.rate == null : priceCheck.cadAmount == null) ||
       (priceCheck.currencyAssumed && (priceCheck.usdEquivalentCad == null || priceCheck.rate == null)))
   ) ? "unavailable" : priceCheck.status;
-  const isVerifiedCad = !isSynthetic && priceCheckStatus === "within-budget";
   const reportedPrice = product.price == null ? "Price unknown"
     : product.displayPrice || `${product.currency || "Currency unconfirmed"} ${Number(product.price).toFixed(2)}`;
   const cadPrice = priceCheck?.cadAmount == null ? null : `CAD ${priceCheck.cadAmount.toFixed(2)}`;
@@ -475,6 +504,18 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
   const sizeLabel = isSynthetic
     ? `Sample sizes: ${product.sizes?.join(", ") || "Unknown"}`
     : `Size unverified${product.sizes?.length ? ` · provider reports ${product.sizes.join(", ")}` : ""}`;
+  const comparisonText = priceCheckStatus === "usd-may-exceed"
+    ? `Unverified price · CAD interpretation ${cadPrice || "unavailable"} · USD → CAD ${convertedPrice || "unavailable"}`
+    : priceCheckStatus === "over-budget" ? "Above your maximum"
+      : priceCheckStatus === "unavailable" ? "Budget check unavailable"
+        : priceCheck?.currencyAssumed
+          ? `CAD interpretation ${cadPrice || "unavailable"} · USD interpretation ${convertedPrice || "unavailable"} · Bank of Canada ${priceCheck.rateDate || "rate date unavailable"}`
+          : product.currency === "USD"
+            ? `USD → CAD ${convertedPrice || "unavailable"} · Bank of Canada ${priceCheck?.rateDate || "rate date unavailable"}`
+            : null;
+  const explanation = isSynthetic
+    ? product.explanation?.replace(/Within your CAD [\d,.]+ budget\s*·?\s*/i, "").trim()
+    : product.explanation;
   return <article className={`product-card ${isSynthetic ? "is-demo" : "is-live"}`}>
     <div className="image-wrap">
       {isSynthetic ? <ProductArt p={product} /> : product.imageUrl && !imageFailed
@@ -484,30 +525,10 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
       <button className="heart" type="button" aria-label={saved ? `Unsave ${product.title}` : `Save ${product.title}`} aria-pressed={saved} onClick={onSave}><Icon name="heart" /></button>
     </div>
     <div className="product-content">
-      <small>{product.brand || "Brand unreported"} · {product.style || product.category || "Fashion"}</small>
+      <small>{product.brand || "Brand unreported"} · Casual</small>
       <h2>{product.title}</h2><strong className="price">{price}</strong>
-      {!isSynthetic && <div className={`verification ${isVerifiedCad ? "verified" : "unverified"}`}>
-        {priceCheckStatus === "within-budget" && !priceCheck?.currencyAssumed && <p>{product.currency === "USD" ? `USD → CAD: ${convertedPrice} · within your maximum` : `Reported in CAD · ${cadPrice} · within your maximum`}</p>}
-        {priceCheckStatus === "within-budget" && priceCheck?.currencyAssumed && <>
-          <p>{cadPrice ? `CAD interpretation: ${cadPrice}` : "CAD interpretation unavailable"}</p>
-          <p>{convertedPrice ? `USD interpretation converted to ${convertedPrice}` : "USD interpretation unavailable"}</p>
-          <strong>Within budget under CAD and USD interpretations</strong>
-        </>}
-        {priceCheckStatus === "usd-may-exceed" && <>
-          <strong>Unverified price</strong>
-          <p>{cadPrice ? `CAD interpretation: ${cadPrice}` : "CAD interpretation unavailable"} · USD interpretation may exceed your maximum.</p>
-          {convertedPrice && <p>USD → CAD: {convertedPrice}</p>}
-        </>}
-        {priceCheckStatus === "over-budget" && <>
-          <strong>Above your maximum</strong>
-          {cadPrice && <p>CAD interpretation: {cadPrice}</p>}
-          {convertedPrice && <p>USD → CAD: {convertedPrice}</p>}
-        </>}
-        {priceCheckStatus === "unavailable" && <strong>Budget check unavailable</strong>}
-        {priceCheck?.rate != null && <p>Bank of Canada rate: 1 USD = CAD {priceCheck.rate.toFixed(4)}{priceCheck.rateDate ? ` · ${priceCheck.rateDate}` : ""}</p>}
-        <small>Tax and shipping excluded. {priceCheck?.currencyAssumed ? "Original listing currency is unconfirmed." : ""}</small>
-      </div>}
-      {product.explanation && <p className="match">{product.explanation}</p>}
+      {!isSynthetic && comparisonText && <p className={`price-check-note ${priceCheckStatus === "usd-may-exceed" ? "price-check-warning" : ""}`}>{comparisonText}</p>}
+      {explanation && <p className="match">{explanation}</p>}
       {product.evidence && <p className="evidence">{product.evidence}</p>}
       <p className="meta">{sizeLabel}<br />
          Source-reported availability: unknown<br />{isSynthetic ? "Fictional secondhand item" : `${product.source || "Live source"} · fetched ${timeLabel}`}</p>
@@ -716,10 +737,10 @@ function Portal() {
     <main>
       <header><span>THE DAILY EDIT / {page.toUpperCase()}</span><span className="pill">{account.membership} · CAD</span></header>
       <h1>{page === "Discover" ? "Discover your next find." : page === "Saved deals" ? "Your saved finds." : page === "Browse catalog" ? "Explore fashion finds." : "Make it yours."}</h1>
-      <p className="subtitle">{page === "Discover" ? "A considered selection shaped by your preferences. Searching live products happens only when you ask." : page === "Saved deals" ? "A personal shortlist, saved to your account, with each find’s source clearly noted." : "Review your current live edit alongside a separate fictional demo catalog."}</p>
+      <p className="subtitle">{page === "Discover" ? "A curation of new finds in unique places. Cultured to your taste." : page === "Saved deals" ? "A personal shortlist, saved to your account, with each find’s source clearly noted." : "Review your current live edit alongside a separate fictional demo catalog."}</p>
       {page === "Discover" && <div className="summary"><div><strong>{loading ? "…" : `${trialItems.length} / ${account.membership === "Premium" ? 25 : 5}`}</strong><small>Daily secondhand trial · {account.membership}</small></div><div><strong>CAD {profile.maxBudget}</strong><small>Maximum per item · live market check</small></div><div><strong>CAD {profile.budget}</strong><small>Flexible budget guide</small></div><button className="primary" onClick={() => choose("/profile")}>Edit My Profile</button></div>}
       {page === "Discover" && limitations.length > 0 && <div className="notice"><strong>About this edit</strong><ul>{limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}
-       {page === "Discover" && <div className="live-status"><span>{stale ? "Showing previous results · stale" : cached ? "Showing cached live results" : fetchedAt ? "Live results" : "No live search yet"}</span>{fetchedAt && <span>Last fetched {new Date(fetchedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</span>}</div>}
+       {page === "Discover" && <div className="live-status"><AlbertaDropTimer /></div>}
       {(page === "Browse catalog" || page === "Saved deals") && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry demo catalog</button></p>}
       {feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={loadDiscover}>Reload saved selection</button>{page === "Discover" && <button className="inline-link" onClick={searchLive} disabled={searchingLive}>Retry live search</button>}</p>}
       {(page === "Discover" || page === "Browse catalog" || page === "Saved deals") && <div className="filters">
@@ -737,14 +758,14 @@ function Portal() {
         page === "Browse catalog" && catalogLoading && browseTab === "demo" ? <div className="skeleton" role="status" aria-label="Loading demo catalog" /> :
          page === "Discover" ? <div className="discovery-sections">
            <section className="result-section trial-section">
-             <div className="section-heading"><div><span className="eyebrow">YOUR DAILY SECONDHAND EDIT</span><h2>Today’s considered finds</h2></div><span>{trialShown.length} of {account.membership === "Premium" ? 25 : 5}</span></div>
+             <div className="section-heading"><div><h2>Today's Curated Finds</h2></div><span>{trialShown.length} of {account.membership === "Premium" ? 25 : 5}</span></div>
              <p className="section-note">A fictional trial selection to help you explore Upsight. Every item here is secondhand; these are not retailer offers. This selection is separate from live market results and does not use your live-search allowance.</p>
              {trialShown.length ? <section className="products" aria-label="Fictional secondhand daily trial">{trialShown.map(product => <ProductCard key={product.id} product={product} synthetic saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} />)}</section>
                : <div className="empty"><strong>No matching finds in today’s trial edit.</strong><p>Try adjusting filters. The daily secondhand selection remains separate from live market results.</p></div>}
            </section>
            <section className="result-section preview-section">
-             <div className="section-heading"><div><span className="eyebrow">SEPARATE LIVE MARKET COMPARISON</span><h2>Online market results</h2></div><span>{discoverShown.length + previewShown.length} results · up to {limit}</span></div>
-             <p className="section-note">Live items and price previews are shown together here, outside the daily trial. A budget check is an estimate: tax and shipping are excluded, and a result is not a confirmed offer.</p>
+             <div className="section-heading"><div><h2>Online market results</h2></div><span>{discoverShown.length + previewShown.length} results · up to {limit}</span></div>
+             <p className="section-note">Online listings that match your profile.</p>
              {discoverShown.length + previewShown.length ? <section className="products" aria-label="Live online-market results">
                {[...discoverShown, ...previewShown].map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}
              </section> : <div className="empty discovery-empty"><strong>{feedError ? "Live results are unavailable right now." : fetchedAt ? "No matching live products in this edit." : "No live search yet."}</strong><p>{feedError ? "Your fictional secondhand trial selection remains available above. Try live search again when you’re ready." : fetchedAt ? "Try adjusting your filters. Your daily secondhand trial is still available above." : "Search only when you choose to. Shopping terms are sent to the provider only after you press Search live products; your identity and exact location are not shared."}</p><button className="primary" type="button" onClick={searchLive} disabled={searchingLive || loading}>{searchingLive ? "Searching live products…" : "Search live products"}</button></div>}
