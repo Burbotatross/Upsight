@@ -56,7 +56,7 @@ try {
   await expect(demoNotice.locator('strong')).toHaveText('About this demo');
   await expect(demoNotice.locator('li')).toHaveCount(3);
   await expect(demoNotice).toContainText('Online listings are pulled using Serper. Google Shopping links included.');
-  await expect(demoNotice).toContainText('Currently classifieds websites like Kijiji and Facebook Marketplace are currently inaccessible to automation. A final version of this site would require permission or ability to use this data.');
+  await expect(demoNotice).toContainText('Currently classifieds websites like Kijiji and Facebook Marketplace are inaccessible to automation. A final version of this site would require permission or ability to use this data.');
   await expect(demoNotice).not.toContainText('Ambiguous dollar prices');
   await expect(demoNotice).not.toContainText('Canada is the search market');
   const timerBox=await page.locator('.live-status').boundingBox();

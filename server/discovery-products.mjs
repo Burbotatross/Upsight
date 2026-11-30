@@ -11,7 +11,7 @@ export const discoveryLimit=membership=>membership==='Premium'?25:5;
 export const discoveryLimitations=[
   'Online listings are pulled using Serper. Google Shopping links included.',
   'The daily selection contains fictional secondhand trial items. Online-market products appear separately and do not use those slots.',
-  'Currently classifieds websites like Kijiji and Facebook Marketplace are currently inaccessible to automation. A final version of this site would require permission or ability to use this data.',
+  'Currently classifieds websites like Kijiji and Facebook Marketplace are inaccessible to automation. A final version of this site would require permission or ability to use this data.',
 ];
 
 export function safeProductLink(value,image=false) {
