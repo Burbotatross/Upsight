@@ -9,11 +9,9 @@ const contains=(text,term)=>!!words(term)&&` ${words(text)} `.includes(` ${words
 const categoryWords={Jackets:['jacket','coat','parka','blazer'],Tops:['shirt','tee','top','blouse','t-shirt'],Bottoms:['pants','jeans','trousers','shorts','skirt','leggings'],Footwear:['shoes','sneakers','boots','sandals','running shoe'],Accessories:['bag','belt','hat','scarf','sunglasses'],Knitwear:['sweater','cardigan','knit','pullover']};
 export const discoveryLimit=membership=>membership==='Premium'?25:5;
 export const discoveryLimitations=[
-  'Serper demonstrator: real search results, not verified offers. Google Shopping links are labelled and may require another click to reach a retailer.',
+  'Online listings are pulled using Serper. Google Shopping links included.',
   'The daily selection contains fictional secondhand trial items. Online-market products appear separately and do not use those slots.',
-  'Ambiguous dollar prices are checked as CAD and as USD converted using the Bank of Canada daily reference rate. Passing both checks does not confirm the listing currency. Conversion estimates exclude card fees.',
-  'Canada is the search market, not a guarantee of Canadian delivery, local stock, condition, fit, or size availability. Taxes and shipping are not included.',
-  'Online-market results are cached for 30 minutes. This interface does not start live searches; the demonstrator API retains its limits of 5 searches per account daily and 50 provider requests in total.',
+  'Currently classifieds websites like Kijiji and Facebook Marketplace are currently inaccessible to automation. A final version of this site would require permission or ability to use this data.',
 ];
 
 export function safeProductLink(value,image=false) {

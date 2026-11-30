@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-29 — Updated demo notice and narrowed the drop timer panel
+
+- Renamed the Discover notice to “About this demo,” kept the secondhand-fixture note, replaced the Serper point, removed the two requested caveats, and added the classifieds-access limitation.
+- Kept the countdown on the right; on narrow screens the timer panel now caps at 190px and wraps its label rather than spanning the page.
+- Verified the 25-test suite, production build, and signed-in cached browser flow with desktop/mobile geometry assertions. No Serper searches were made by the browser test.
+
 ## 2026-11-29 — Saved-state feedback, stable controls and Canadian autocomplete
 
 - Saved hearts now have a distinct filled colour, retain their accessible pressed state and prevent duplicate clicks during a save. Concurrent save responses merge only the affected item.
