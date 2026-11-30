@@ -28,3 +28,17 @@ mtime_ms = 1796019813494
 storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:63538f70-a5e8-4334-9ea9-8843cde4307e/c88a0f74-3012-4eba-8455-579b65ef65f0/952a56a5-c356-4c68-970d-0c867d03376c"
 storage_version_token = "1796019832511481"
 content_type = "image/png"
+
+[[outputs]]
+id = "Bp0LSHPHpoQRPWRIvbasv"
+uri = "file://upsight-conversation-transcript.txt"
+type = "text"
+title = "Upsight Conversation Transcript"
+description = "A formatted, best-effort transcript of the available conversation, with missing historical replies and attachment contents clearly noted."
+logical_id = "aff1eefb-dc1d-448d-b185-6e9403a7b0c5"
+content_hash = "sha256:8fddc4493db64108aeba59ef1333528239075954c2530fc8d8fc2f24adff2af5"
+size = 12829
+mtime_ms = 1796083052399
+storage_uri = "gcs://replit-rams-assets-picard/rams/assets/repl:63538f70-a5e8-4334-9ea9-8843cde4307e/aff1eefb-dc1d-448d-b185-6e9403a7b0c5/1b0e78f5-7264-4081-9b46-b0a85a03207e"
+storage_version_token = "1796083065127732"
+content_type = "text/plain"
