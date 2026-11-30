@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-11-29 — Added click-only online listing generation
+
+- Added only the requested Generate Listings button below the online-market subtitle, using the existing button style. It calls the existing protected Serper endpoint, blocks repeated clicks while pending and leaves trial finds and preferences unchanged.
+- Capped online results at five for all memberships without changing filtering, saved-item persistence, provider cache or request limits. Fewer eligible provider results are not filled with fictional or out-of-budget products.
+- Verified all 25 tests, production build, desktop/mobile button placement, cached five-result generation and failure preservation. One real button-triggered Serper search also passed, returning two eligible listings for the test profile; navigation, saving, feedback and membership changes made no additional provider calls.
+- Confirmed the existing public deployment and production Serper secret presence. The feature still requires republishing to reach the public domain; no production users or data were modified.
+
 ## 2026-11-29 — Updated demo notice and narrowed the drop timer panel
 
 - Renamed the Discover notice to “About this demo,” kept the secondhand-fixture note, replaced the Serper point, removed the two requested caveats, and added the classifieds-access limitation.

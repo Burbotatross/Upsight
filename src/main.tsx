@@ -579,6 +579,8 @@ function Portal() {
   const [stale, setStale] = useState(false);
   const [limit, setLimit] = useState(5);
   const [loading, setLoading] = useState(false);
+  const [generatingListings, setGeneratingListings] = useState(false);
+  const generationPending = useRef(false);
   const [feedError, setFeedError] = useState("");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
@@ -597,6 +599,7 @@ function Portal() {
     let active = true;
     if (!isLoaded) return;
     recommendationRequest.current += 1;
+    setGeneratingListings(false); generationPending.current = false;
     if (!isSignedIn || !user) { setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountStatus(undefined); setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setHistory([]); setAccountLoading(false); setLocation("/", { replace: true }); return; }
     setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountLoading(true); setAccountError(""); setAccountStatus(undefined);
     setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setLimitations([]); setFetchedAt(null); setCached(false); setStale(false); setHistory([]); setFeedError(""); setCatalogError(""); setImageError("");
@@ -635,6 +638,28 @@ function Portal() {
       setFeedError(reason instanceof Error ? reason.message : "Your discovery selection couldn’t be loaded.");
       if (errorStatus(reason) === 403) setLocation("/onboarding", { replace: true });
     } finally { if (recommendationRequest.current === requestId && currentUserId.current === ownerId) setLoading(false); }
+  };
+  const generateListings = async () => {
+    if (generationPending.current || loading || !account?.onboardingComplete) return;
+    const ownerId = user?.id;
+    const requestId = ++recommendationRequest.current;
+    generationPending.current = true;
+    setGeneratingListings(true); setFeedError("");
+    try {
+      const result = await api.searchDiscovery();
+      if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
+      // Leave the secondhand daily selection and all account preferences untouched.
+      setLiveItems(result.items); setPreviews(result.previews); setLiveCatalog(result.catalog);
+      setLimit(result.limit); setFetchedAt(result.fetchedAt);
+      setCached(result.cached); setStale(result.stale);
+    } catch (reason) {
+      if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
+      setFeedError(reason instanceof Error ? reason.message : "Online listings couldn’t be generated. Please try again.");
+    } finally {
+      if (currentUserId.current === ownerId) {
+        generationPending.current = false; setGeneratingListings(false);
+      }
+    }
   };
   useEffect(() => {
     if (!account || !account.onboardingComplete) return;
@@ -781,6 +806,7 @@ function Portal() {
            <section className="result-section preview-section">
              <div className="section-heading"><div><h2>Online market results</h2></div><span>{discoverShown.length + previewShown.length} results · up to {limit}</span></div>
              <p className="section-note">Online listings that match your profile.</p>
+             <button className="primary" type="button" style={{ marginBottom: 16 }} onClick={generateListings} disabled={loading || generatingListings} aria-busy={generatingListings}>{generatingListings ? "Generating Listings…" : "Generate Listings"}</button>
              {discoverShown.length + previewShown.length ? <section className="products" aria-label="Live online-market results">
                {[...discoverShown, ...previewShown].map(product => <ProductCard key={product.id} product={product} saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={fetchedAt} />)}
              </section> : <div className="empty discovery-empty"><strong>{feedError ? "Online results are unavailable right now." : fetchedAt ? "No matching online products in this edit." : "No online listings saved yet."}</strong><p>{fetchedAt ? "Try adjusting your filters. Your daily secondhand trial is still available above." : "Existing online listings appear here when available. Your daily secondhand trial remains separate; opening this page does not start a live search."}</p></div>}

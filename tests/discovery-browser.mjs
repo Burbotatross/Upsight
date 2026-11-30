@@ -25,7 +25,7 @@ try {
     latitude:43.7,longitude:-79.4,preferredBrands:['Uniqlo'],categories:['Tops'],maxBudget:100,budget:50,productTypes:['new']};
   await pool.query("UPDATE upsight_accounts SET profile=$2::jsonb,onboarding_complete=true,consent_at=now() WHERE user_id=$1",[user.id,JSON.stringify(profile)]);
   if(cachedOnly) {
-    const samples=normalizeProducts(['$19.90','$90','USD 20'].map((price,i)=>({
+    const samples=normalizeProducts(['$19.90','$90','USD 20','CAD 21','CAD 22'].map((price,i)=>({
       title:`UNIQLO browser-test cotton shirt ${i}`,source:'Private browser-test fixture',price,
       link:`https://www.google.com/search?ibp=oshop&q=browser-test-${i}`,
     })));
@@ -72,10 +72,10 @@ try {
   assert.ok((await trial.locator('.product-content > small').allTextContents()).every(x=>x.endsWith('· Casual')));
   await expect(trial.getByText(/Within your CAD .* budget/)).toHaveCount(0);
   if(cachedOnly) {
-    await expect(live.locator('article')).toHaveCount(3);
+    await expect(live.locator('article')).toHaveCount(5);
     await expect(live.locator('.price-check-warning')).toHaveCount(1);
     await expect(live.locator('.price-check-warning')).toContainText('Unverified price');
-    await expect(live.locator('.product-content > small')).toHaveCount(3);
+    await expect(live.locator('.product-content > small')).toHaveCount(5);
     assert.ok((await live.locator('.product-content > small').allTextContents()).every(x=>x.endsWith('· Casual')));
     await expect(live.getByText(/CAD interpretation|Within CAD/)).toHaveCount(0);
     await expect(live.locator('.verification')).toHaveCount(0);
@@ -84,10 +84,17 @@ try {
   }
   assert.equal(searchRequests,0,'Initial load must not search');
   await expect(page.getByRole('button',{name:/Search live products|Retry live search/i})).toHaveCount(0);
-  // The UI no longer exposes live searches. Keep explicit opt-in API coverage only.
-  const response=cachedOnly?await page.request.get(base+'/api/discovery'):
-    await page.request.post(base+'/api/discovery/search',{data:{}});
+  const generate=page.getByRole('button',{name:'Generate Listings',exact:true});
+  await expect(generate).toHaveCount(1);
+  const subtitleBox=await page.getByText('Online listings that match your profile.',{exact:true}).boundingBox();
+  const generateBox=await generate.boundingBox();
+  assert.ok(generateBox.y>=subtitleBox.y+subtitleBox.height,'Generate button sits below the online listings subtitle');
+  const generated=page.waitForResponse(r=>r.url().endsWith('/api/discovery/search')&&r.request().method()==='POST');
+  // Even two immediate clicks should start just one request.
+  await generate.evaluate(button=>{button.click();button.click();});
+  const response=await generated;
   assert.equal(response.status(),200);
+  assert.equal(searchRequests,1,'Only clicking Generate Listings starts a search');
   const first=await response.json();
   assert.equal(first.cached,cachedOnly);assert.equal(first.mode,'live-demonstrator');
   assert.equal(first.trialItems.length,5);
@@ -103,16 +110,18 @@ try {
   await page.getByRole('button',{name:'Saved deals',exact:false}).click();
   await expect(page.locator('.products article')).toHaveCount(1);
   await page.reload();await expect(page.locator('.products article')).toHaveCount(1);
-  assert.equal(searchRequests,0,'Save/navigation/reload must not search');
+  assert.equal(searchRequests,1,'Save/navigation/reload must not search');
   await page.getByRole('button',{name:'Discover',exact:true}).click();
   await expect(page.locator('.products article').first()).toBeVisible();
   await page.getByRole('button',{name:'Not my style',exact:true}).first().click();
   await expect(page.getByRole('button',{name:'Undo last feedback'})).toBeVisible();
   await page.getByRole('button',{name:'Undo last feedback'}).click();
   await expect(page.getByRole('button',{name:'Undo last feedback'})).toHaveCount(0);
-  assert.equal(searchRequests,0,'Feedback and undo must not search');
-  const cachedResult=await page.request.post(base+'/api/discovery/search',{data:{}});
-  assert.equal((await cachedResult.json()).cached,true);
+  assert.equal(searchRequests,1,'Feedback and undo must not search');
+  const cachedResult=page.waitForResponse(r=>r.url().endsWith('/api/discovery/search'));
+  await generate.click();
+  assert.equal((await (await cachedResult).json()).cached,true);
+  assert.equal(searchRequests,2);
   await trial.locator('.heart').first().click();
   await expect(trial.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
   if(cachedOnly) {
@@ -124,6 +133,7 @@ try {
   const trialId=first.trialItems[0].id;
   assert.ok(saved.saved.includes(firstId));assert.ok(saved.saved.includes(trialId));
   await page.screenshot({path:'generated-artifacts/discovery-desktop.jpg',fullPage:true});
+  await page.locator('.preview-section').screenshot({path:'generated-artifacts/generate-listings-desktop.jpg'});
   await page.setViewportSize({width:390,height:844});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Mobile must not overflow');
   const mobileTimerBox=await page.locator('.live-status').boundingBox();
@@ -132,6 +142,18 @@ try {
   assert.ok(mobileTimerBox.width<mobileMainBox.width/2,`Mobile timer box stays narrower than half the page (${JSON.stringify({mobileTimerBox,mobileMainBox})})`);
   assert.ok(Math.abs((mobileMainBox.x+mobileMainBox.width)-(mobileTimerBox.x+mobileTimerBox.width)-16)<=2,'Mobile timer box aligns with the main content right padding');
   await page.screenshot({path:'generated-artifacts/discovery-mobile.jpg',fullPage:true});
+  await page.locator('.preview-section').screenshot({path:'generated-artifacts/generate-listings-mobile.jpg'});
+  if(cachedOnly) {
+    await page.route('**/api/discovery/search',route=>route.fulfill({
+      status:503,contentType:'application/json',body:JSON.stringify({error:'Test generation unavailable'}),
+    }));
+    await generate.click();
+    await expect(page.getByRole('alert')).toContainText('Test generation unavailable');
+    await expect(generate).toBeEnabled();
+    await expect(live.locator('article')).toHaveCount(5);
+    await expect(trial.locator('article')).toHaveCount(5);
+    await page.unroute('**/api/discovery/search');
+  }
   const freshContext=await browser.newContext();const fresh=await freshContext.newPage();
   await setupClerkTestingToken({page:fresh});await fresh.goto(base+'/sign-in');
   await clerk.signIn({page:fresh,emailAddress:email});await fresh.goto(base+'/saved');

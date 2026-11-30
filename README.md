@@ -2,7 +2,7 @@
 
 Canadian fashion discovery · CAD · **YOUR DAILY CATCH**
 
-Upsight supports independent accounts through Replit-managed Clerk, resumable onboarding, private PostgreSQL shopping profiles, saved finds, and feedback. Discover displays cached Serper shopping results separately from a personalized selection of **180 fictional secondhand fixtures**. The live-search button and Browse remain hidden. There is no automatic provider search, scheduler, retailer scraping, payment processing, or AI product generation.
+Upsight supports independent accounts through Replit-managed Clerk, resumable onboarding, private PostgreSQL shopping profiles, saved finds, and feedback. Discover displays Serper shopping results separately from a personalized selection of **180 fictional secondhand fixtures**. **Generate Listings** below the online-market subtitle explicitly requests up to five matching listings; Browse remains hidden. There is no automatic provider search, scheduler, retailer scraping, payment processing, or AI product generation.
 
 ## Running on Replit
 
@@ -29,7 +29,7 @@ New verified users enter six-step onboarding: personal details, validated Canadi
 - Every private read and write is scoped to the authenticated user. Cross-origin browser mutations are rejected.
 - Previous anonymous local-storage data is not silently imported into accounts, to avoid mixing people using the same browser.
 - New accounts default to **Free**. The daily secondhand trial is capped at 5 for Free and 150 for demo Premium, subject to saved budget/size/exclusion constraints and available fixtures. Both the sidebar and My Profile offer an explicitly confirmed demo upgrade. The advertised CAD $9.99/month is illustrative only: no payment details, charge, or subscription are created. My Profile can switch back to Free; profile, saved finds and feedback remain unchanged.
-- Online-market selection caps remain separate (5 Free / 25 Premium). Membership changes reload the trial selection without calling Serper or increasing search allowances.
+- Online-market selection is capped at five for both Free and Premium. Membership changes reload the trial selection without calling Serper or increasing search allowances.
 - Private search caches and saved product snapshots live in `upsight_discovery` and are erased on account deletion. The non-personal `upsight_discovery_budget` counter survives account deletion and restarts.
 - Profile pictures and authentication email are managed by Clerk. A profile's email is the verified primary account email.
 
@@ -43,7 +43,7 @@ The synthetic catalog has **no verified pickup, shipping coverage, seller distan
 
 ## Live Serper demonstrator
 
-- The **Search live products** button is removed. Existing online results remain visible; page loads, profile updates, Browse/Saved reloads, saves, and feedback never call Serper. The protected search API remains available for explicitly opted-in development tests.
+- The **Generate Listings** button calls the protected search API for any signed-in account with a completed profile. Existing online results remain visible; page loads, profile updates, Browse/Saved reloads, saves, and feedback never call Serper. A failed search preserves prior results and reports its error through the existing alert.
 - Results are cached per account/query for 30 minutes. Concurrent clicks are deduplicated; uncached searches have a 30-second cooldown, a five-request/account/UTC-day limit, and a persistent 50-request demonstrator-wide cap. Provider failures conservatively count toward these limits. There is no automatic top-up or reset.
 - Only shopping terms and broad Canada targeting are sent to Serper, not the account identifier, name, email, city, postal code, or precise coordinates.
 - All 180 fictional fixtures are declared secondhand and can populate the daily trial even for profiles that request new online-market products. They stay clearly fictional, use the saved maximum and matching preferences, and occupy separate slots from live products.

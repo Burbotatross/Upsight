@@ -7,7 +7,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 const words=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const contains=(text,term)=>!!words(term)&&` ${words(text)} `.includes(` ${words(term)} `);
 const categoryWords={Jackets:['jacket','coat','parka','blazer'],Tops:['shirt','tee','top','blouse','t-shirt'],Bottoms:['pants','jeans','trousers','shorts','skirt','leggings'],Footwear:['shoes','sneakers','boots','sandals','running shoe'],Accessories:['bag','belt','hat','scarf','sunglasses'],Knitwear:['sweater','cardigan','knit','pullover']};
-export const discoveryLimit=membership=>membership==='Premium'?25:5;
+export const discoveryLimit=()=>5;
 export const discoveryLimitations=[
   'Online listings are pulled using Serper. Google Shopping links included.',
   'The daily selection contains fictional secondhand trial items. Online-market products appear separately and do not use those slots.',

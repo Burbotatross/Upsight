@@ -54,7 +54,7 @@ test('CAD and USD budget checks separate genuine over-budget ambiguity and keep 
   assert.ok(free.items.every(x=>x.priceCheck.status==='within-budget'));
   assert.ok(![...free.items,...free.previews].some(x=>x.price>100));
   const premium=rankDiscovery(all,prefs,{},'Premium',fx);
-  assert.equal(premium.items.length+premium.previews.length,25);
+  assert.equal(premium.items.length+premium.previews.length,5);
   const cases=normalizeProducts([row(80,{price:'$80'}),row(81,{price:'USD 80'}),row(82,{price:'USD 50'}),row(83,{price:'CAD 99'}),row(84,{price:'$101'}),row(85,{price:'unknown'})]);
   const result=rankDiscovery(cases,prefs,{},'Premium',fx);
   assert.equal(result.previews.length,1);
@@ -129,7 +129,7 @@ test('demo Premium unlocks 150 eligible trial finds without increasing provider 
   h.account.membership='Premium';h.account.saved=['demo-179'];
   const premium=await h.service.read(h.account);
   assert.equal(premium.trialItems.length,150);
-  assert.equal(premium.limit,25,'Online-market allowance remains separate from trial membership');
+  assert.equal(premium.limit,5,'Online-market generation stays capped at five regardless of trial membership');
   assert.ok(premium.trialItems.every(x=>x.synthetic&&x.condition==='Secondhand'));
   h.account.membership='Free';
   assert.equal((await h.service.read(h.account)).trialItems.length,5);
