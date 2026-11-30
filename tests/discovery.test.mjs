@@ -5,12 +5,15 @@ import {createAccountRouter} from '../server/account-routes.mjs';
 import {buildSearch,searchKey,parsePrice,normalizeProducts,rankDiscovery,safeProductLink} from '../server/discovery-products.mjs';
 import {createDiscoveryService} from '../server/discovery-service.mjs';
 import {profileDefaults,recommendationProfile} from '../server/profile.mjs';
+import {createExchangeRateProvider,checkPrice} from '../server/exchange-rate.mjs';
+import {catalog} from '../server/catalog.mjs';
 
 const profile={...profileDefaults,preferredBrands:['Uniqlo'],categories:['Tops'],maxBudget:100};
 const row=(n=1,extra={})=>({title:`UNIQLO cotton shirt ${n}`,source:'Uniqlo Canada',price:'$19.90',
   link:`https://www.google.com/search?ibp=oshop&q=shirt&prds=catalogid:${n}`,imageUrl:'https://images.example.com/shirt.jpg',...extra});
 const products=(count=10)=>normalizeProducts(Array.from({length:count},(_,i)=>row(i)));
 const prefs=recommendationProfile(profile,'Free');
+const fx={rate:1.4,date:'2026-11-27'};
 
 test('queries use shopping preferences, not identity or precise Canadian location',()=>{
   const query=buildSearch({...profile,firstName:'PRIVATE_NAME',postalCode:'PRIVATE_CODE',city:'PRIVATE_CITY',latitude:45,longitude:-79,size:'M',styles:['minimal'],colors:['Black'],blockedBrands:['Nike'],watch:'cotton',watchlist:['linen']});
@@ -39,19 +42,29 @@ test('normalization rejects unsafe and excluded sources, deduplicates and preser
   assert.throws(()=>normalizeProducts({wrong:'shape'}),/invalid product/);
 });
 
-test('verified recommendations and unverified previews remain separate within combined membership caps',()=>{
+test('CAD and USD budget checks separate genuine over-budget ambiguity and keep live caps independent',()=>{
   const all=products(30);
   all[0]={...all[0],currency:'CAD'};
   all[1]={...all[1],currency:'USD'};
   all[2]={...all[2],price:101};
   all[3]={...all[3],price:null};
-  const free=rankDiscovery(all,prefs,{},'Free');
-  assert.equal(free.items.length,1);assert.equal(free.items.length+free.previews.length,5);
-  assert.ok(free.items.every(x=>x.budgetVerified));
-  assert.ok(free.previews.every(x=>!x.budgetVerified&&/not verified/.test(x.explanation)));
-  assert.ok(![...free.items,...free.previews].some(x=>x.currency==='USD'||x.price>100));
-  const premium=rankDiscovery(all,prefs,{},'Premium');
+  const free=rankDiscovery(all,prefs,{},'Free',fx);
+  assert.equal(free.items.length,5);assert.equal(free.previews.length,0);
+  assert.ok(free.items.some(x=>!x.currency&&!x.budgetVerified));
+  assert.ok(free.items.every(x=>x.priceCheck.status==='within-budget'));
+  assert.ok(![...free.items,...free.previews].some(x=>x.price>100));
+  const premium=rankDiscovery(all,prefs,{},'Premium',fx);
   assert.equal(premium.items.length+premium.previews.length,25);
+  const cases=normalizeProducts([row(80,{price:'$80'}),row(81,{price:'USD 80'}),row(82,{price:'USD 50'}),row(83,{price:'CAD 99'}),row(84,{price:'$101'}),row(85,{price:'unknown'})]);
+  const result=rankDiscovery(cases,prefs,{},'Premium',fx);
+  assert.equal(result.previews.length,1);
+  assert.equal(result.previews[0].priceCheck.status,'usd-may-exceed');
+  assert.equal(result.previews[0].priceCheck.usdEquivalentCad,112);
+  assert.ok(result.items.some(x=>x.currency==='USD'&&x.priceCheck.usdEquivalentCad===70));
+  assert.ok(![...result.items,...result.previews].some(x=>x.displayPrice==='USD 80'||x.price===101||x.price===null));
+  assert.equal(checkPrice({price:100,currency:'CAD'},99,fx).status,'over-budget');
+  assert.equal(checkPrice({price:50,currency:null},100,null).status,'unavailable');
+  assert.equal(checkPrice({price:100,currency:null},140,fx).status,'within-budget');
 });
 
 test('brand exclusions, unresolved brand identity and own/hide feedback are hard exclusions',()=>{
@@ -81,7 +94,7 @@ function harness({fetcher,now=Date.now(),budget=0,key='test-key'}={}) {
     if(sql.includes('SET products=(')){state.products=[...new Map([...state.products,...JSON.parse(params[1])].map(x=>[x.id,x])).values()];return {rows:[]};}
     throw Error(`Unexpected SQL in test: ${sql}`);
   }};
-  const service=createDiscoveryService({pool,apiKey:()=>key,clock:()=>now,fetcher:async(...args)=>{calls++;return fetcher?fetcher(...args):{ok:true,json:async()=>({shopping:Array.from({length:12},(_,i)=>row(i))})};}});
+  const service=createDiscoveryService({pool,apiKey:()=>key,clock:()=>now,getExchangeRate:async()=>fx,fetcher:async(...args)=>{calls++;return fetcher?fetcher(...args):{ok:true,json:async()=>({shopping:Array.from({length:12},(_,i)=>row(i))})};}});
   return {service,account,pool,get state(){return state;},get calls(){return calls;},get requests(){return requests;},advance:ms=>{now+=ms;}};
 }
 
@@ -89,19 +102,37 @@ test('read-only loads never search; click searches, concurrent clicks deduplicat
   const h=harness();
   const initial=await h.service.read(h.account);
   assert.equal(initial.fetchedAt,null);assert.equal(h.calls,0);
+  assert.equal(initial.trialItems.length,5);assert.ok(catalog.every(x=>x.condition==='Secondhand'));
+  assert.ok(initial.trialItems.every(x=>x.condition==='Secondhand'&&x.synthetic));
+  h.account.profile={...profile,productTypes:['new']};
+  assert.equal((await h.service.read(h.account)).trialItems.length,5);
+  h.account.profile=profile;
   const results=await Promise.all([h.service.search(h.account),h.service.search(h.account)]);
-  assert.equal(h.calls,1);assert.equal(h.requests,1);assert.equal(results[0].previews.length,5);
+  assert.equal(h.calls,1);assert.equal(h.requests,1);assert.equal(results[0].items.length,5);
+  assert.equal(results[0].trialItems.length,5);
   assert.equal((await h.service.search(h.account)).cached,true);assert.equal(h.calls,1);
   const old=h.state.products[0];
   h.account.feedback[old.id]='hide';
   const updated=await h.service.read(h.account);
-  assert.equal(h.calls,1);assert.ok(!updated.previews.some(x=>x.id===old.id));
-  assert.ok(await h.service.knownProduct(h.account.user_id,updated.previews[4].id));
-  h.account.saved=[updated.previews[0].id];
+  assert.equal(h.calls,1);assert.ok(!updated.items.some(x=>x.id===old.id));
+  assert.ok(await h.service.knownProduct(h.account.user_id,updated.items[4].id));
+  h.account.saved=[updated.items[0].id];
   h.advance(31*60*1000);
   assert.equal((await h.service.read(h.account)).stale,true);assert.equal(h.calls,1);
   assert.ok((await h.service.search(h.account)).catalog.some(x=>x.id===h.account.saved[0]));
   assert.equal(h.calls,2);
+});
+
+test('Bank of Canada rates are validated, cached, deduplicated and never fabricated on failure',async()=>{
+  let calls=0,now=Date.parse('2026-11-29T12:00:00Z');
+  const getRate=createExchangeRateProvider({clock:()=>now,fetcher:async()=>{calls++;return {ok:true,json:async()=>({observations:[{d:'2026-11-27',FXUSDCAD:{v:'1.4247'}}]})};}});
+  const [a,b]=await Promise.all([getRate(),getRate()]);
+  assert.deepEqual(a,{rate:1.4247,date:'2026-11-27'});assert.deepEqual(a,b);assert.equal(calls,1);
+  await getRate();assert.equal(calls,1);
+  now+=8*86400000;assert.equal(await getRate(),null);assert.equal(calls,2);
+  await getRate();assert.equal(calls,2);
+  const bad=createExchangeRateProvider({fetcher:async()=>{throw Error('offline');}});
+  assert.equal(await bad(),null);
 });
 
 test('key, provider and response failures are explicit without replacing old results',async()=>{

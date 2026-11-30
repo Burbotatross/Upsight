@@ -22,7 +22,8 @@
 - The catalog contains 180 synthetic fixtures, not live offers. Keep labels visible.
 - Location selection uses NRCan's official Canadian geographical data. Do not invent coordinates, listing locations, distances, shipping coverage, or condition grades.
 - Radius, fulfillment and detailed secondhand-condition preferences are saved for future supported feeds; current fixtures cannot substantiate them.
-- The user approved a Serper shopping demonstrator after reviewing its limitations. Google Shopping links are allowed only with explicit labels; unknown currency must stay unverified and separate from CAD-budget-verified results.
+- The user approved a Serper shopping demonstrator with labelled Google Shopping links. All fictional trial items are secondhand and fill the daily 5 Free / 25 Premium selection; online-market items occupy a separate section and cap below it.
+- For ambiguous dollar prices, compare the nominal CAD amount and USD-to-CAD equivalent against the saved maximum. Only warn “Unverified price” if the USD interpretation exceeds the maximum; passing both checks is not proof of listing currency. Use a dated Bank of Canada rate and show conversion assumptions.
 - Never run scheduled discovery, add another provider, scrape retailers, connect Facebook Marketplace/Kijiji, introduce payments, or purchase provider credits without separate approval.
 - Opening a page, changing profiles, saving finds and feedback must not initiate provider searches. Serper searches require a user click, use a 30-minute cache, and have persistent per-account and demonstrator-wide request limits.
 - Do not add paid services without approval. Keep the existing stack rather than replacing the app.

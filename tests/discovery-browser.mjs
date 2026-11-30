@@ -7,7 +7,9 @@ import {clerkSetup,setupClerkTestingToken,clerk} from '@clerk/testing/playwright
 import {clerkClient} from '@clerk/express';
 import {pool,ensureAccount} from '../server/db.mjs';
 import {profileDefaults} from '../server/profile.mjs';
-if(process.env.RUN_LIVE_DISCOVERY_TEST!=='1')throw Error('Set RUN_LIVE_DISCOVERY_TEST=1 for the bounded real-provider test.');
+import {normalizeProducts,searchKey} from '../server/discovery-products.mjs';
+const cachedOnly=process.env.RUN_CACHED_DISCOVERY_TEST==='1';
+if(!cachedOnly&&process.env.RUN_LIVE_DISCOVERY_TEST!=='1')throw Error('Opt in with RUN_CACHED_DISCOVERY_TEST=1 (no provider calls) or RUN_LIVE_DISCOVERY_TEST=1.');
 const base=`https://${process.env.REPLIT_DEV_DOMAIN}`,created=[];
 await mkdir('generated-artifacts',{recursive:true});
 await clerkSetup();
@@ -22,6 +24,14 @@ try {
   const profile={...profileDefaults,firstName:'Test',displayName:'Discovery tester',locationId:'FEUZB',city:'Toronto',province:'Ontario',
     latitude:43.7,longitude:-79.4,preferredBrands:['Uniqlo'],categories:['Tops'],maxBudget:100,budget:50,productTypes:['new']};
   await pool.query("UPDATE upsight_accounts SET profile=$2::jsonb,onboarding_complete=true,consent_at=now() WHERE user_id=$1",[user.id,JSON.stringify(profile)]);
+  if(cachedOnly) {
+    const samples=normalizeProducts(['$19.90','$90','USD 20'].map((price,i)=>({
+      title:`UNIQLO browser-test cotton shirt ${i}`,source:'Private browser-test fixture',price,
+      link:`https://www.google.com/search?ibp=oshop&q=browser-test-${i}`,
+    })));
+    await pool.query('INSERT INTO upsight_discovery(user_id,cache_key,cached_items,products,fetched_at) VALUES($1,$2,$3::jsonb,$3::jsonb,now())',
+      [user.id,searchKey(profile),JSON.stringify(samples)]);
+  }
   const context=await browser.newContext({viewport:{width:1280,height:900}});
   page=await context.newPage();page.setDefaultTimeout(25000);
   page.on('pageerror',e=>errors.push(e.message));
@@ -30,23 +40,34 @@ try {
   await setupClerkTestingToken({page});
   await page.goto(base+'/sign-in');await clerk.signIn({page,emailAddress:email});await page.goto(base+'/dashboard');
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
-  await expect(page.getByText('Your edit is ready when you are.')).toBeVisible();
+  const trial=page.getByRole('region',{name:'Fictional secondhand daily trial'});
+  const live=page.getByRole('region',{name:'Live online-market results'});
+  await expect(trial.locator('article')).toHaveCount(5);
+  assert.ok((await trial.locator('.condition').allTextContents()).every(x=>x==='Secondhand'));
+  if(cachedOnly) {
+    await expect(live.locator('article')).toHaveCount(3);
+    await expect(live.getByText('Unverified price',{exact:true})).toHaveCount(1);
+    await expect(live.getByText('Within budget under CAD and USD interpretations',{exact:true})).toHaveCount(1);
+    await expect(live.getByText(/USD → CAD: CAD 28/)).toBeVisible();
+    assert.ok((await trial.boundingBox()).y<(await live.boundingBox()).y);
+  }
   assert.equal(searchRequests,0,'Initial load must not search');
   const searchResult=page.waitForResponse(r=>r.url().endsWith('/api/discovery/search'));
   await page.getByRole('button',{name:'Search live products',exact:true}).first().click();
   const response=await searchResult;
   assert.equal(response.status(),200);
   const first=await response.json();
-  assert.equal(first.cached,false);assert.equal(first.mode,'live-demonstrator');
+  assert.equal(first.cached,cachedOnly);assert.equal(first.mode,'live-demonstrator');
+  assert.equal(first.trialItems.length,5);
   assert.ok(first.items.length+first.previews.length>0,'Real provider must return demonstrable matches');
   assert.ok(first.items.length+first.previews.length<=5);
   assert.ok(first.previews.every(x=>x.currency===null&&!x.budgetVerified));
   await expect(page.locator('.products article').first()).toBeVisible();
   await expect(page.getByRole('link',{name:'Open Google Shopping'}).first()).toBeVisible();
-  assert.ok((await page.locator('.live-product-image').first().getAttribute('src')).startsWith('https://'));
+  if(!cachedOnly)assert.ok((await page.locator('.live-product-image').first().getAttribute('src')).startsWith('https://'));
   const firstId=[...first.items,...first.previews][0].id;
-  await page.locator('.heart').first().click();
-  await expect(page.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
+  await live.locator('.heart').first().click();
+  await expect(live.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'Saved deals',exact:false}).click();
   await expect(page.locator('.products article')).toHaveCount(1);
   await page.reload();await expect(page.locator('.products article')).toHaveCount(1);
@@ -61,6 +82,19 @@ try {
   const cachedResult=page.waitForResponse(r=>r.url().endsWith('/api/discovery/search'));
   await page.getByRole('button',{name:'Search live products',exact:true}).first().click();
   assert.equal((await (await cachedResult).json()).cached,true);
+  await trial.locator('.heart').first().click();
+  await expect(trial.locator('.heart').first()).toHaveAttribute('aria-pressed','true');
+  await trial.locator('.heart').first().click();
+  await expect(trial.locator('.heart').first()).toHaveAttribute('aria-pressed','false');
+  if(cachedOnly) {
+    const state=(await pool.query('SELECT daily_requests FROM upsight_discovery WHERE user_id=$1',[user.id])).rows[0];
+    assert.equal(state.daily_requests,0,'Cached tests must not call Serper');
+    await page.route('**/api/discovery/search',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Test outage'})}));
+    await page.getByRole('button',{name:'Search live products',exact:true}).first().click();
+    await expect(page.getByRole('alert')).toContainText('Test outage');
+    await expect(trial.locator('article')).toHaveCount(5);
+    await page.unroute('**/api/discovery/search');
+  }
   const saved=await (await page.request.get(base+'/api/me')).json();
   assert.ok(saved.saved.includes(firstId));
   await page.screenshot({path:'generated-artifacts/discovery-desktop.jpg',fullPage:true});
@@ -76,7 +110,7 @@ try {
   await page.locator('.heart').first().click();
   await expect(page.locator('.products article')).toHaveCount(0);
   assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({status:'PASS',genuineResults:first.items.length+first.previews.length,verifiedCAD:first.items.length,unverifiedPreviews:first.previews.length,checks:['explicit click only','real images and Google labels','saved reload/fresh session','feedback and undo','cached repeat search','unsave','mobile layout']}));
+  console.log(JSON.stringify({status:'PASS',mode:cachedOnly?'private cached fixtures; zero Serper calls':'real provider',trialItems:first.trialItems.length,liveResults:first.items.length+first.previews.length,checks:['daily secondhand section first','CAD and USD comparison labels','explicit click only','saved reload/fresh session','trial/live saving','feedback and undo','cached repeat search','unsave','mobile layout']}));
 } catch(e) {
   if(page)await page.screenshot({path:'generated-artifacts/discovery-browser-failure.jpg',fullPage:true}).catch(()=>{});
   console.error('Live discovery browser check failed:',e.message);process.exitCode=1;

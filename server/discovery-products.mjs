@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {normalizeProfile} from './ranking.mjs';
+import {checkPrice} from './exchange-rate.mjs';
 
 const clean=(s,n=200)=>typeof s==='string'?s.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n):'';
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -9,7 +10,8 @@ const categoryWords={Jackets:['jacket','coat','parka','blazer'],Tops:['shirt','t
 export const discoveryLimit=membership=>membership==='Premium'?25:5;
 export const discoveryLimitations=[
   'Serper demonstrator: real search results, not verified offers. Google Shopping links are labelled and may require another click to reach a retailer.',
-  'Prices shown with only "$" have unconfirmed currency. They appear as previews, not CAD-budget-verified recommendations. No conversion is assumed.',
+  'The daily selection contains fictional secondhand trial items. Online-market products appear separately and do not use those slots.',
+  'Ambiguous dollar prices are checked as CAD and as USD converted using the Bank of Canada daily reference rate. Passing both checks does not confirm the listing currency. Conversion estimates exclude card fees.',
   'Canada is the search market, not a guarantee of Canadian delivery, local stock, condition, fit, or size availability. Taxes and shipping are not included.',
   'Only Search live products contacts Serper. Results are cached for 30 minutes; searches are limited to 5 per account daily and 50 provider requests for this demonstrator.',
 ];
@@ -70,7 +72,7 @@ export function normalizeProducts(rows,now=new Date().toISOString()) {
   });
 }
 
-export function rankDiscovery(products,raw,feedback={},membership='Free') {
+export function rankDiscovery(products,raw,feedback={},membership='Free',fx=null) {
   const p=normalizeProfile(raw),ranked=[];
   for(const original of products) {
     const x={...original},text=`${x.title} ${x.source}`;
@@ -79,10 +81,12 @@ export function rankDiscovery(products,raw,feedback={},membership='Free') {
     const brand=[...p.preferredBrands,...p.blockedBrands].find(b=>contains(x.title,b));
     if(p.blockedBrands.length&&!brand)continue; // Never promise exclusion where brand identity is unresolved.
     x.brand=brand||'Brand unverified';
-    if(x.currency&&x.currency!=='CAD')continue;
-    // Unconfirmed-currency previews are also conservatively capped at the numeric maximum,
-    // but this is explicitly NOT a CAD budget verification.
-    if(x.price!==null&&(!Number.isFinite(x.price)||x.price<0||x.price>p.budget))continue;
+    if(x.currency&&!['CAD','USD'].includes(x.currency))continue;
+    if(typeof x.price!=='number'||!Number.isFinite(x.price)||x.price<0)continue;
+    x.priceCheck=checkPrice(x,p.budget,fx);
+    if(x.currency==='USD') {
+      if(x.priceCheck.usdEquivalentCad!==null&&x.priceCheck.usdEquivalentCad>p.budget)continue;
+    } else if(x.price>p.budget)continue;
     const secondhand=/\b(used|preowned|pre-owned|secondhand|refurbished)\b/i.test(x.title);
     if(p.productTypes.length===1&&p.productTypes[0]==='new'&&secondhand)continue;
     if(p.productTypes.length===1&&p.productTypes[0]==='secondhand'&&!secondhand)continue;
@@ -101,10 +105,12 @@ export function rankDiscovery(products,raw,feedback={},membership='Free') {
     if(matchedColor)reasons.push(`Title mentions ${matchedColor}`);
     if(p.watch&&words(p.watch).split(' ').every(t=>contains(text,t))) {x.score+=15;reasons.push('Matches your watch phrase');}
     if(p.watchlist.some(w=>words(w).split(' ').every(t=>contains(text,t)))){x.score+=15;reasons.push('Matches your watchlist');}
-    reasons.push(x.budgetVerified?`Reported price within CAD ${p.budget}; excludes shipping and tax`:'Currency or price unconfirmed — CAD budget not verified');
+    reasons.push(x.budgetVerified?`Reported price within CAD ${p.budget}; excludes shipping and tax`:
+      x.priceCheck.status==='within-budget'?`Within CAD ${p.budget} under ${x.currency==='USD'?'the USD conversion':'both CAD and USD interpretations'}; excludes shipping and tax`:
+      x.priceCheck.status==='usd-may-exceed'?'USD interpretation exceeds your CAD maximum':'Budget check unavailable — exchange rate unavailable');
     x.explanation=reasons.join(' · ');ranked.push(x);
   }
   ranked.sort((a,b)=>Number(b.budgetVerified)-Number(a.budgetVerified)||b.score-a.score||(a.price??Infinity)-(b.price??Infinity)||a.id.localeCompare(b.id));
   const limited=ranked.slice(0,discoveryLimit(membership));
-  return {items:limited.filter(x=>x.budgetVerified),previews:limited.filter(x=>!x.budgetVerified)};
+  return {items:limited.filter(x=>x.priceCheck.status==='within-budget'),previews:limited.filter(x=>x.priceCheck.status!=='within-budget')};
 }

@@ -169,5 +169,11 @@ article{background:var(--surface);border:1px solid #e1e2da;border-radius:12px;ov
 .browse-mode span{color:#6a786e;font-size:12px}
 .product-card.is-live .condition{background:#edf2e9;color:#36533e}
 .product-card.is-demo .condition{background:#f1eee4;color:#675943}
+.verification p{margin:4px 0}
+.verification strong{display:block}
+.verification small{display:block;margin-top:6px;opacity:.84}
+.trial-section{padding:20px;background:#edf2e9;border:1px solid #dce6d9;border-radius:12px}
+.trial-section .section-note{color:#53675a}
+.unknown-toggle span{color:#718076}
 button:disabled{opacity:.58;cursor:not-allowed}
 @media(max-width:600px){.live-status,.browse-mode{align-items:flex-start;flex-direction:column}.section-heading h2{font-size:23px}.live-product-image,.image-unavailable{height:230px}.discovery-empty{padding:24px}}

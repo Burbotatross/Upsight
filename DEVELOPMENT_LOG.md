@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-11-29 — Secondhand daily trial and market price comparisons
+
+- Declared every fictional trial fixture secondhand while preserving stable saved-product IDs and sample prices.
+- Restored the daily five Free (twenty-five Premium) trial selection above a separately capped online-market section; trials remain clearly fictional and independent of live-search failures.
+- Added cached Bank of Canada USD/CAD reference rates with source/date, timeout, stale-rate rejection, and explicit unavailable checks.
+- Compared ambiguous dollar prices under CAD and USD interpretations. Only the USD-over-maximum ambiguity receives “Unverified price”; known over-budget CAD/USD amounts are excluded. Saved snapshots are reassessed against the current maximum.
+- Verified all 22 unit/HTTP/database tests and production build. Signed-in cached browser checks verified section order, five secondhand trial items, three price scenarios, warning labels, saving both item types, feedback/undo, fresh-session restoration, outage resilience and mobile layout. This verification made no Serper calls and removed its private test account/data.
+
 ## 2026-11-29 — Serper discovery demonstrator
 
 - Proceeded with the original Serper provider after the user explicitly accepted a demonstrator with clearly labelled Google Shopping links and unconfirmed currency.
