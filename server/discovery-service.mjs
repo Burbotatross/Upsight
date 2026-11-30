@@ -5,14 +5,48 @@ import {rank} from './ranking.mjs';
 import {getExchangeRate as defaultExchangeRate,checkPrice} from './exchange-rate.mjs';
 
 const TTL=30*60*1000;
+const albertaDateTime=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Edmonton',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const failure=(message,status=503)=>Object.assign(new Error(message),{status});
+function albertaParts(epoch) {
+  return Object.fromEntries(albertaDateTime.formatToParts(new Date(epoch)).filter(part=>part.type!=='literal').map(part=>[part.type,Number(part.value)]));
+}
+function albertaDate(epoch) {
+  const p=albertaParts(epoch);
+  return `${p.year}-${String(p.month).padStart(2,'0')}-${String(p.day).padStart(2,'0')}`;
+}
+function nextAlbertaMidnight(epoch) {
+  const p=albertaParts(epoch);
+  const target=Date.UTC(p.year,p.month-1,p.day+1);
+  let candidate=target-(Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(epoch/1000)*1000);
+  for(let i=0;i<3;i++) {
+    const local=albertaParts(candidate);
+    const observed=Date.UTC(local.year,local.month-1,local.day,local.hour,local.minute,local.second);
+    const correction=target-observed;
+    if(!correction)break;
+    candidate+=correction;
+  }
+  return candidate;
+}
 export function createDiscoveryService({pool,fetcher=fetch,apiKey=()=>process.env.SERPER_API_KEY,clock=()=>Date.now(),getExchangeRate=defaultExchangeRate}) {
   const pending=new Map();
   const profileFor=account=>({...structuredClone(profileDefaults),...account.profile});
   const getState=async userId=>(await pool.query('SELECT * FROM upsight_discovery WHERE user_id=$1',[userId])).rows[0];
   async function view(account,state,cached=true) {
-    const profile=profileFor(account),key=searchKey(profile);
+    const now=clock(),profile=profileFor(account),key=searchKey(profile);
     const stale=!!state?.fetched_at&&(state.cache_key!==key||clock()-new Date(state.fetched_at).getTime()>=TTL);
+    const dailyKey=albertaDate(now);
+    const searchesToday=state?.request_day===dailyKey?Number(state.daily_requests)||0:0;
+    const dailyResetAt=nextAlbertaMidnight(now);
+    const budget=(await pool.query('SELECT requests FROM upsight_discovery_budget WHERE id=true')).rows[0];
+    const globalAllowanceUsed=Number(budget?.requests)||0;
+    let regenerationStatus='ready',regenerationAt=null;
+    if(globalAllowanceUsed>=50)regenerationStatus='global-limit';
+    else if(searchesToday>=5){regenerationStatus='daily-limit';regenerationAt=new Date(dailyResetAt).toISOString();}
+    else if(state?.cache_key===key&&state.fetched_at&&now-new Date(state.fetched_at).getTime()<TTL) {
+      regenerationStatus='cache';regenerationAt=new Date(new Date(state.fetched_at).getTime()+TTL).toISOString();
+    } else if(state?.last_request_at&&now-new Date(state.last_request_at).getTime()<30000) {
+      regenerationStatus='cooldown';regenerationAt=new Date(new Date(state.last_request_at).getTime()+30000).toISOString();
+    }
     const poolItems=state?.cache_key===key?state.cached_items||[]:[];
     const fx=poolItems.length||(state?.products||[]).length?await getExchangeRate():null;
     const selected=rankDiscovery(poolItems,recommendationProfile(profile,account.membership),account.feedback,account.membership,fx);
@@ -27,7 +61,8 @@ export function createDiscoveryService({pool,fetcher=fetch,apiKey=()=>process.en
     const combined=[...selected.items,...selected.previews];
     for(const x of combined)if(!catalog.some(y=>y.id===x.id))catalog.push(x);
     return {...selected,trialItems,catalog,limit:discoveryLimit(account.membership),mode:'live-demonstrator',
-      limitations:discoveryLimitations,fetchedAt:state?.fetched_at?new Date(state.fetched_at).toISOString():null,cached,stale};
+      limitations:discoveryLimitations,fetchedAt:state?.fetched_at?new Date(state.fetched_at).toISOString():null,
+      regenerationAt,regenerationStatus,cached,stale};
   }
   async function read(account) {
     const state=await getState(account.user_id);
@@ -55,7 +90,7 @@ export function createDiscoveryService({pool,fetcher=fetch,apiKey=()=>process.en
       await client.query('INSERT INTO upsight_discovery(user_id) VALUES($1) ON CONFLICT DO NOTHING',[userId]);
       const row=(await client.query('SELECT * FROM upsight_discovery WHERE user_id=$1 FOR UPDATE',[userId])).rows[0];
       if(row.last_request_at&&clock()-new Date(row.last_request_at).getTime()<30000)throw failure('Please wait 30 seconds between new live searches. Cached results are still available.',429);
-      const day=new Date(clock()).toISOString().slice(0,10);
+      const day=albertaDate(clock());
       const used=row.request_day===day?row.daily_requests:0;
       if(used>=5)throw failure('Your 5 live searches for today have been used. You can still view cached and saved finds.',429);
       await client.query('INSERT INTO upsight_discovery_budget(id,requests) VALUES(true,0) ON CONFLICT DO NOTHING');

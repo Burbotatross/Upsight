@@ -103,6 +103,7 @@ function harness({fetcher,now=Date.now(),budget=0,key='test-key'}={}) {
     if(sql.includes('SELECT * FROM upsight_accounts'))return {rows:[account]};
     if(sql.startsWith('INSERT INTO upsight_discovery(')){state??={user_id:account.user_id,products:[],cached_items:[],daily_requests:0};return {rows:[]};}
     if(sql.startsWith('INSERT INTO upsight_discovery_budget'))return {rows:[]};
+    if(sql.includes('SELECT requests FROM upsight_discovery_budget'))return {rows:[{requests}]};
     if(sql.startsWith('UPDATE upsight_discovery_budget')){if(requests>=50)return {rows:[]};requests++;return {rows:[{requests}]};}
     if(sql.includes('SELECT products FROM upsight_discovery'))return {rows:state?[{products:state.products}]:[]};
     if(sql.includes('SELECT * FROM upsight_discovery'))return {rows:state?[state]:[]};
@@ -119,6 +120,7 @@ test('read-only loads never search; click searches, concurrent clicks deduplicat
   const h=harness();
   const initial=await h.service.read(h.account);
   assert.equal(initial.fetchedAt,null);assert.equal(h.calls,0);
+  assert.equal(initial.regenerationStatus,'ready');assert.equal(initial.regenerationAt,null);
   assert.equal(initial.trialItems.length,5);assert.ok(catalog.every(x=>x.condition==='Secondhand'));
   assert.ok(initial.trialItems.every(x=>x.condition==='Secondhand'&&x.synthetic));
   h.account.profile={...profile,productTypes:['new']};
@@ -128,6 +130,8 @@ test('read-only loads never search; click searches, concurrent clicks deduplicat
   assert.equal(h.calls,1);assert.equal(h.requests,1);assert.equal(results[0].items.length,5);
   assert.equal(results[0].trialItems.length,5);
   assert.equal((await h.service.search(h.account)).cached,true);assert.equal(h.calls,1);
+  assert.equal((await h.service.read(h.account)).regenerationStatus,'cache');
+  assert.equal(Date.parse((await h.service.read(h.account)).regenerationAt),Date.parse(h.state.fetched_at)+30*60*1000);
   const old=h.state.products[0];
   h.account.feedback[old.id]='hide';
   const updated=await h.service.read(h.account);
@@ -136,6 +140,7 @@ test('read-only loads never search; click searches, concurrent clicks deduplicat
   h.account.saved=[updated.items[0].id];
   h.advance(31*60*1000);
   assert.equal((await h.service.read(h.account)).stale,true);assert.equal(h.calls,1);
+  assert.equal((await h.service.read(h.account)).regenerationStatus,'ready');
   assert.ok((await h.service.search(h.account)).catalog.some(x=>x.id===h.account.saved[0]));
   assert.equal(h.calls,2);
 });
@@ -152,6 +157,26 @@ test('demo Premium unlocks 150 eligible trial finds without increasing provider 
   assert.equal((await h.service.read(h.account)).trialItems.length,5);
   assert.deepEqual(h.account.saved,['demo-179']);
   assert.equal(h.calls,0);assert.equal(h.requests,0);
+});
+test('regeneration availability includes cooldowns, daily reset and the global allowance',async()=>{
+  const cooldown=harness();
+  await cooldown.service.search(cooldown.account);
+  cooldown.account.profile={...profile,maxBudget:99};
+  const waiting=await cooldown.service.read(cooldown.account);
+  assert.equal(waiting.regenerationStatus,'cooldown');
+  assert.equal(Date.parse(waiting.regenerationAt),Date.parse(cooldown.state.last_request_at)+30000);
+
+  const daily=harness();
+  await daily.service.search(daily.account);
+  daily.state.request_day=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Edmonton',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  daily.state.daily_requests=5;
+  const reset=await daily.service.read(daily.account);
+  assert.equal(reset.regenerationStatus,'daily-limit');
+  assert.ok(Date.parse(reset.regenerationAt)>Date.now());
+
+  const global=harness({budget:50});
+  assert.equal((await global.service.read(global.account)).regenerationStatus,'global-limit');
+  assert.equal((await global.service.read(global.account)).regenerationAt,null);
 });
 
 test('Bank of Canada rates are validated, cached, deduplicated and never fabricated on failure',async()=>{

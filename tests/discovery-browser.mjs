@@ -50,8 +50,13 @@ try {
   await expect(page.getByRole('heading',{name:"Today's Curated Finds"})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Online market results'})).toBeVisible();
   await expect(page.getByText('Online listings that match your profile.')).toBeVisible();
+  if(cachedOnly) {
+    await expect(page.getByText('5 results · up to 5',{exact:true})).toBeVisible();
+    await expect(page.locator('.online-regeneration')).toContainText('Fresh results in');
+    await expect(page.locator('.online-regeneration time')).toBeVisible();
+  }
   await expect(page.getByText('Time Until Next Drop')).toBeVisible();
-  assert.match(await page.locator('.drop-timer time').getAttribute('datetime'),/^\d{2}:\d{2}:\d{2}$/);
+  assert.match(await page.locator('.live-status .drop-timer time').getAttribute('datetime'),/^\d{2}:\d{2}:\d{2}$/);
   const demoNotice=page.locator('.notice');
   await expect(demoNotice.locator('strong')).toHaveText('About this demo');
   await expect(demoNotice.locator('li')).toHaveCount(3);

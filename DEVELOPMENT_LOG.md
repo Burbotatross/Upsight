@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30 — Added an accurate online-search regeneration timer
+
+- Kept the online count tied to the number of found listings and displayed it beside a live countdown for the next fresh search.
+- The timer distinguishes cached results, the 30-second cooldown, the five-search daily cap (reset at Alberta midnight), and the fixed global demonstrator allowance.
+- Verified timer states with service tests and the cached browser flow; no Serper provider call was made.
+
 ## 2026-11-30 — Updated welcome copy and added audience preferences
 
 - Replaced the welcome-page copy, removed the specified bottom section, and removed the Canadian discovery/CAD line from sign-in and sign-up.

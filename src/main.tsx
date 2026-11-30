@@ -144,6 +144,40 @@ function AlbertaDropTimer() {
   return <div className="drop-timer"><span>Time Until Next Drop</span><time aria-label={`${time} until next drop in Alberta`} dateTime={time}>{time}</time></div>;
 }
 
+type RegenerationStatus = "ready" | "cache" | "cooldown" | "daily-limit" | "global-limit";
+
+function OnlineRegenerationTimer({ regenerationAt, regenerationStatus }: { regenerationAt: string | null; regenerationStatus: RegenerationStatus }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  if (regenerationStatus === "global-limit") {
+    return <div className="drop-timer online-regeneration"><span>Demo search allowance used</span></div>;
+  }
+  const target = regenerationAt ? Date.parse(regenerationAt) : NaN;
+  const remaining = Number.isFinite(target) ? Math.ceil((target - now) / 1000) : 0;
+  if (regenerationStatus === "ready" || remaining <= 0) {
+    return <div className="drop-timer online-regeneration"><span>Ready to regenerate</span></div>;
+  }
+  const days = Math.floor(remaining / 86400);
+  const hours = Math.floor(remaining / 3600) % 24;
+  const minutes = Math.floor(remaining / 60) % 60;
+  const seconds = remaining % 60;
+  const clock = [hours, minutes, seconds].map(value => String(value).padStart(2, "0")).join(":");
+  const time = days ? `${days}d ${clock}` : clock;
+  const label = regenerationStatus === "cache"
+    ? "Fresh results in"
+    : regenerationStatus === "cooldown"
+      ? "Regeneration available in"
+      : "Daily allowance resets in";
+  return <div className="drop-timer online-regeneration">
+    <span>{label}</span>
+    <time aria-label={`${label} ${time}`} dateTime={new Date(target).toISOString()}>{time}</time>
+  </div>;
+}
+
 function Landing() {
   const { isLoaded, isSignedIn } = useUser();
   const [, setLocation] = useLocation();
@@ -579,6 +613,8 @@ function Portal() {
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [cached, setCached] = useState(false);
   const [stale, setStale] = useState(false);
+  const [regenerationAt, setRegenerationAt] = useState<string | null>(null);
+  const [regenerationStatus, setRegenerationStatus] = useState<RegenerationStatus>("ready");
   const [limit, setLimit] = useState(5);
   const [loading, setLoading] = useState(false);
   const [generatingListings, setGeneratingListings] = useState(false);
@@ -602,9 +638,9 @@ function Portal() {
     if (!isLoaded) return;
     recommendationRequest.current += 1;
     setGeneratingListings(false); generationPending.current = false;
-    if (!isSignedIn || !user) { setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountStatus(undefined); setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setHistory([]); setAccountLoading(false); setLocation("/", { replace: true }); return; }
+    if (!isSignedIn || !user) { setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountStatus(undefined); setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setRegenerationAt(null); setRegenerationStatus("ready"); setHistory([]); setAccountLoading(false); setLocation("/", { replace: true }); return; }
     setAccount(null); setProfile(initialProfile); setAccountOwner(null); setAccountLoading(true); setAccountError(""); setAccountStatus(undefined);
-    setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setLimitations([]); setFetchedAt(null); setCached(false); setStale(false); setHistory([]); setFeedError(""); setCatalogError(""); setImageError("");
+    setDemoCatalog([]); setTrialItems([]); setLiveItems([]); setPreviews([]); setLiveCatalog([]); setLimitations([]); setFetchedAt(null); setCached(false); setStale(false); setRegenerationAt(null); setRegenerationStatus("ready"); setHistory([]); setFeedError(""); setCatalogError(""); setImageError("");
     api.me().then(result => {
       if (!active || currentUserId.current !== user.id) return;
       setAccount(result); setProfile(result.profile); setAccountOwner(user.id); setAccountLoading(false);
@@ -635,6 +671,8 @@ function Portal() {
       setLiveItems(result.items); setPreviews(result.previews); setLiveCatalog(result.catalog);
       setLimit(result.limit); setLimitations(result.limitations || []); setFetchedAt(result.fetchedAt);
       setCached(result.cached); setStale(result.stale);
+      setRegenerationAt(result.regenerationAt);
+      setRegenerationStatus(result.regenerationStatus);
     } catch (reason) {
       if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
       setFeedError(reason instanceof Error ? reason.message : "Your discovery selection couldn’t be loaded.");
@@ -654,6 +692,8 @@ function Portal() {
       setLiveItems(result.items); setPreviews(result.previews); setLiveCatalog(result.catalog);
       setLimit(result.limit); setFetchedAt(result.fetchedAt);
       setCached(result.cached); setStale(result.stale);
+      setRegenerationAt(result.regenerationAt);
+      setRegenerationStatus(result.regenerationStatus);
     } catch (reason) {
       if (recommendationRequest.current !== requestId || currentUserId.current !== ownerId) return;
       setFeedError(reason instanceof Error ? reason.message : "Online listings couldn’t be generated. Please try again.");
@@ -806,7 +846,13 @@ function Portal() {
                : <div className="empty"><strong>No matching finds in today’s trial edit.</strong><p>Try adjusting filters. The daily secondhand selection remains separate from live market results.</p></div>}
            </section>
            <section className="result-section preview-section">
-             <div className="section-heading"><div><h2>Online market results</h2></div><span>{discoverShown.length + previewShown.length} results · up to {limit}</span></div>
+              <div className="section-heading">
+                <div><h2>Online market results</h2></div>
+                <div className="online-heading-meta">
+                  <span className="online-result-count">{liveItems.length + previews.length} results · up to {limit}</span>
+                  <OnlineRegenerationTimer regenerationAt={regenerationAt} regenerationStatus={regenerationStatus} />
+                </div>
+              </div>
              <p className="section-note">Online listings that match your profile.</p>
              <button className="primary" type="button" style={{ marginBottom: 16 }} onClick={generateListings} disabled={loading || generatingListings} aria-busy={generatingListings}>{generatingListings ? "Generating Listings…" : "Generate Listings"}</button>
              {discoverShown.length + previewShown.length ? <section className="products" aria-label="Live online-market results">

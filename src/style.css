@@ -208,3 +208,17 @@ button:disabled{opacity:.58;cursor:not-allowed}
 .membership-dialog .membership-availability{font-size:12px}
 @media(max-width:800px){.side-bottom .membership-upgrade,.side-bottom .membership-switch{width:auto;margin:0;padding:8px 10px}.profile-membership{padding:18px}}
 @media(max-width:500px){.membership-dialog-actions{flex-direction:column-reverse}.membership-dialog-actions button{width:100%}.membership-section-heading h3{font-size:23px}}
+
+.online-heading-meta{display:flex;align-items:center;justify-content:flex-end;gap:16px;min-width:0}
+.section-heading .online-result-count{color:var(--muted);font-size:12px;white-space:nowrap;padding-bottom:4px}
+.drop-timer.online-regeneration{gap:8px;flex-wrap:nowrap;font-size:11px;color:#52675a}
+.drop-timer.online-regeneration time{min-width:0;white-space:nowrap;font-size:12px}
+@media(max-width:700px){
+  .preview-section .section-heading{align-items:flex-start;flex-direction:column;gap:8px}
+  .online-heading-meta{width:100%;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px 14px}
+  .drop-timer.online-regeneration{justify-content:flex-start;width:auto}
+}
+@media(max-width:420px){
+  .online-heading-meta{flex-direction:column;gap:7px}
+  .section-heading .online-result-count{padding-bottom:0}
+}

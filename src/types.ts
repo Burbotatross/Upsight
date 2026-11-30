@@ -86,6 +86,8 @@ export type DiscoveryResponse = {
   mode: "live-demonstrator";
   limitations: string[];
   fetchedAt: string | null;
+  regenerationAt: string | null;
+  regenerationStatus: "ready" | "cache" | "cooldown" | "daily-limit" | "global-limit";
   cached: boolean;
   stale: boolean;
 };
