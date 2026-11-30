@@ -63,6 +63,8 @@ try {
   const mainBox=await page.locator('main').boundingBox();
   assert.ok(timerBox.x+timerBox.width<=mainBox.x+mainBox.width+1,'Drop timer box stays within the right edge of the page');
   assert.ok(timerBox.width<mainBox.width/2,'Drop timer box is confined to the right portion of the page');
+  await expect(page.getByText('Include items with unknown condition')).toHaveCount(0);
+  await expect(page.locator('.unknown-toggle')).toHaveCount(0);
   await expect(page.getByText('YOUR DAILY SECONDHAND EDIT')).toHaveCount(0);
   await expect(page.getByText('SEPARATE LIVE MARKET COMPARISON')).toHaveCount(0);
   await expect(trial.locator('article')).toHaveCount(5);

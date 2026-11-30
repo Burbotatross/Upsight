@@ -588,7 +588,6 @@ function Portal() {
   const [imageError, setImageError] = useState("");
   const [catalogError, setCatalogError] = useState("");
   const [browseTab, setBrowseTab] = useState<"live" | "demo">("live");
-  const [includeUnknownCondition, setIncludeUnknownCondition] = useState(true);
   const currentUserId = useRef(user?.id);
   const recommendationRequest = useRef(0);
   currentUserId.current = user?.id;
@@ -731,7 +730,7 @@ function Portal() {
   </div>;
 
   const unknownCondition = (product: Product) => !product.condition || ["unknown", "unverified"].includes(product.condition.toLowerCase());
-  const matches = (product: Product) => (includeUnknownCondition || !unknownCondition(product)) &&
+  const matches = (product: Product) =>
     (category === "All" || product.category === category) &&
     (condition === "All" || (condition === "Unknown" ? unknownCondition(product) : product.condition === condition)) &&
     `${product.title} ${product.brand} ${product.style}`.toLowerCase().includes(search.toLowerCase());
@@ -764,11 +763,10 @@ function Portal() {
       {(page === "Discover" || page === "Browse catalog" || page === "Saved deals") && <div className="filters">
         <input aria-label="Search products" placeholder="Search products or styles…" value={search} onChange={e => setSearch(e.target.value)} />
         <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>{["All", ...categories].map(value => <option key={value}>{value}</option>)}</select>
-        <div className="chips">{["All", "New", "Secondhand", ...(includeUnknownCondition ? ["Unknown"] : [])].map(value => <button type="button" key={value} aria-pressed={condition === value} className={condition === value ? "selected" : ""} onClick={() => setCondition(value)}>{value}</button>)}</div>
+        <div className="chips">{["All", "New", "Secondhand", "Unknown"].map(value => <button type="button" key={value} aria-pressed={condition === value} className={condition === value ? "selected" : ""} onClick={() => setCondition(value)}>{value}</button>)}</div>
         {page === "Browse catalog" && <button className="secondary" type="button" onClick={() => { setBrowseTab(browseTab === "live" ? "demo" : "live"); setCondition("All"); }}>{browseTab === "live" ? "View fictional demo catalog" : "View live results"}</button>}
          {page === "Browse catalog" && <button className="secondary" type="button" onClick={refreshFeed} disabled={catalogLoading || loading}>{catalogLoading || loading ? "Loading…" : browseTab === "live" ? "Reload saved selection" : "Refresh demo catalog"}</button>}
       </div>}
-       {page === "Discover" && <label className="unknown-toggle"><input type="checkbox" checked={includeUnknownCondition} onChange={e => { setIncludeUnknownCondition(e.target.checked); if (!e.target.checked && condition === "Unknown") setCondition("All"); }} /> Include items with unknown condition <span>Daily trial stays visible regardless.</span></label>}
       {page === "Browse catalog" && <div className="browse-mode"><strong>{browseTab === "live" ? "Live results" : "Fictional demo catalog"}</strong><span>{browseTab === "live" ? "Current search only; historical results are not added to this list." : "Illustrative fixtures only — not retailer offers."}</span></div>}
       {history.length > 0 && <button className="undo" onClick={undoFeedback}>Undo last feedback</button>}
       {page === "Discover" && loading ? <div className="skeleton" role="status" aria-label="Loading your live selection" /> :
