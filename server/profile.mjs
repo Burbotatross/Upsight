@@ -47,6 +47,6 @@ export function accountView(row,identity) {
     membership:row.membership,onboardingStep:row.onboarding_step,
     onboardingComplete:row.onboarding_complete,consentAt:row.consent_at,
     email:identity.email,imageUrl:identity.imageUrl,
-    saved:row.saved,feedback:row.feedback,canUndoFeedback:row.feedback_undo!=null,
+    saved:row.saved,feedback:row.feedback,
   };
 }

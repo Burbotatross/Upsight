@@ -36,13 +36,10 @@ export const api = {
     method: "PUT",
     body: JSON.stringify({ saved }),
   }, "This find couldn’t be saved."),
-   saveFeedback: (feedback: Record<string, FeedbackValue>) => request<{ feedback: Record<string, FeedbackValue>; canUndoFeedback: boolean }>("/api/feedback", {
+  saveFeedback: (feedback: Record<string, FeedbackValue>) => request<{ feedback: Record<string, FeedbackValue> }>("/api/feedback", {
     method: "PUT",
     body: JSON.stringify({ feedback }),
   }, "Your feedback couldn’t be saved."),
-   undoFeedback: () => request<{ feedback: Record<string, FeedbackValue>; canUndoFeedback: boolean }>("/api/feedback/undo", {
-     method: "POST", body: JSON.stringify({}),
-   }, "Your feedback couldn’t be undone."),
   locations: (query: string) => request<{ locations: LocationOption[] }>(`/api/locations?q=${encodeURIComponent(query)}`, {}, "Location search is temporarily unavailable."),
   nearby: (latitude: number, longitude: number) => request<{ locations: LocationOption[] }>("/api/locations/nearby", {
     method: "POST",

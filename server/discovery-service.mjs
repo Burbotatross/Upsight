@@ -2,28 +2,28 @@ import {buildSearch,searchKey,normalizeProducts,rankDiscovery,discoveryLimit,dis
 import {profileDefaults,recommendationProfile} from './profile.mjs';
 import {catalog as trialCatalog} from './catalog.mjs';
 import {rank} from './ranking.mjs';
+import {getExchangeRate as defaultExchangeRate,checkPrice} from './exchange-rate.mjs';
 
 const TTL=30*60*1000;
 const failure=(message,status=503)=>Object.assign(new Error(message),{status});
-export function createDiscoveryService({pool,fetcher=fetch,apiKey=()=>process.env.SERPER_API_KEY,clock=()=>Date.now()}) {
+export function createDiscoveryService({pool,fetcher=fetch,apiKey=()=>process.env.SERPER_API_KEY,clock=()=>Date.now(),getExchangeRate=defaultExchangeRate}) {
   const pending=new Map();
   const profileFor=account=>({...structuredClone(profileDefaults),...account.profile});
   const getState=async userId=>(await pool.query('SELECT * FROM upsight_discovery WHERE user_id=$1',[userId])).rows[0];
   async function view(account,state,cached=true) {
     const profile=profileFor(account),key=searchKey(profile);
     const stale=!!state?.fetched_at&&(state.cache_key!==key||clock()-new Date(state.fetched_at).getTime()>=TTL);
-    // Keep the last successful response on profile changes/failures, re-filtered
-    // against current hard constraints and explicitly marked stale.
-    const poolItems=state?.cached_items||[];
-    const selected=rankDiscovery(poolItems,recommendationProfile(profile,account.membership),account.feedback,account.membership);
+    const poolItems=state?.cache_key===key?state.cached_items||[]:[];
+    const fx=poolItems.length||(state?.products||[]).length?await getExchangeRate():null;
+    const selected=rankDiscovery(poolItems,recommendationProfile(profile,account.membership),account.feedback,account.membership,fx);
     const trialItems=rank(trialCatalog,{...recommendationProfile(profile,account.membership),productTypes:['secondhand']},account.feedback);
     // Only account-owned, previously displayed snapshots are returned for Saved.
     const savedSet=new Set(account.saved||[]);
-    const catalog=(state?.products||[]).filter(x=>savedSet.has(x.id)).map(original=>{
-      const {priceCheck,...x}=original;
-      return {...x,budgetVerified:x.currency==='CAD'&&Number.isFinite(x.price)&&x.price<=profile.maxBudget,
-        explanation:'Saved from a previous search. Price, availability and preference matches may have changed.'};
-    });
+    const catalog=(state?.products||[]).filter(x=>savedSet.has(x.id)).map(x=>({
+      ...x,budgetVerified:x.currency==='CAD'&&x.price!==null&&x.price<=profile.maxBudget,
+      priceCheck:checkPrice(x,profile.maxBudget,fx),
+      explanation:'Saved from a previous search. Price, availability and preference matches may have changed.',
+    }));
     const combined=[...selected.items,...selected.previews];
     for(const x of combined)if(!catalog.some(y=>y.id===x.id))catalog.push(x);
     return {...selected,trialItems,catalog,limit:discoveryLimit(account.membership),mode:'live-demonstrator',
@@ -42,8 +42,8 @@ export function createDiscoveryService({pool,fetcher=fetch,apiKey=()=>process.en
     }
     return result;
   }
-  async function knownProduct(userId,id,repository=pool) {
-    const state=(await repository.query('SELECT * FROM upsight_discovery WHERE user_id=$1',[userId])).rows[0];
+  async function knownProduct(userId,id) {
+    const state=await getState(userId);
     return (state?.products||[]).some(p=>p.id===id);
   }
   async function reserve(userId) {
@@ -68,6 +68,7 @@ export function createDiscoveryService({pool,fetcher=fetch,apiKey=()=>process.en
     finally {client.release();}
   }
   async function store(account,key,items) {
+    const fx=items.length?await getExchangeRate():null;
     const client=await pool.connect();
     try {
       await client.query('BEGIN');
@@ -75,7 +76,7 @@ export function createDiscoveryService({pool,fetcher=fetch,apiKey=()=>process.en
       if(current?.status!=='active')throw failure('Account is no longer available.',409);
       const previous=(await client.query('SELECT products FROM upsight_discovery WHERE user_id=$1 FOR UPDATE',[account.user_id])).rows[0];
       const profile=profileFor(current);
-      const selected=rankDiscovery(items,recommendationProfile(profile,current.membership),current.feedback,current.membership);
+      const selected=rankDiscovery(items,recommendationProfile(profile,current.membership),current.feedback,current.membership,fx);
       const saved=new Set(current.saved||[]);
       const products=new Map((previous?.products||[]).filter(p=>saved.has(p.id)).map(p=>[p.id,p]));
       for(const p of [...selected.items,...selected.previews])products.set(p.id,p);
