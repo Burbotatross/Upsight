@@ -32,8 +32,10 @@ export function buildSearch(profile) {
   const sizes=category==='Footwear'?normalizeSizes(profile.shoeSize,shoeSizes):normalizeSizes(profile.size,clothingSizes);
   const sizeTerms=sizes.map(size=>`size ${size}`);
   const sizeQuery=sizeTerms.length>1?`(${sizeTerms.join(' OR ')})`:sizeTerms[0];
+  const audiences=[...new Set((Array.isArray(profile.audiences)?profile.audiences:[]).filter(audience=>['mens','womens'].includes(audience)))];
+  const audienceQuery=audiences.length===2?"(men's OR women's)":audiences[0]==='mens'?"men's":audiences[0]==='womens'?"women's":'';
   const terms=[...(profile.preferredBrands||[]).slice(0,2),category,...(profile.styles||[]).slice(0,1),
-    ...(profile.colors||[]).slice(0,1),sizeQuery,
+    ...(profile.colors||[]).slice(0,1),audienceQuery,sizeQuery,
     profile.watch,...(profile.watchlist||[]).slice(0,1),`under ${profile.maxBudget??120} CAD`,
     ...(profile.blockedBrands||[]).slice(0,5).map(b=>`-${b}`)];
   const q=terms.filter(Boolean).map(s=>clean(s,80)).join(' ').slice(0,390);
@@ -67,9 +69,11 @@ export function normalizeProducts(rows,now=new Date().toISOString()) {
     if(seen.has(key))return [];
     seen.add(key);
     const category=Object.entries(categoryWords).find(([,list])=>list.some(w=>contains(title,w)))?.[0]||'Unverified';
+    const titleAudience=/\b(?:women|womens|women's|ladies|female)\b/i.test(title)?'womens':
+      /\b(?:men|mens|men's|male)\b/i.test(title)?'mens':null;
     return [{id:`live-${hash(key).slice(0,24)}`,title,source,...parsePrice(row.price),currencyEvidence:'source-price-text',
       imageUrl:safeProductLink(row.imageUrl,true),productUrl,linkKind:isGoogle?'google-shopping':'retailer',
-      brand:'Brand unverified',category,style:'Style unverified',color:'Colour unverified',condition:'Unverified',
+      brand:'Brand unverified',category,style:'Style unverified',color:'Colour unverified',condition:'Unverified',audience:titleAudience,
       sizes:null,updatedAt:now,synthetic:false,evidence:'Reported by Serper · availability unverified',sizeStatus:'Size and fit unverified'}];
   });
 }
@@ -79,6 +83,7 @@ export function rankDiscovery(products,raw,feedback={},membership='Free',fx=null
   for(const original of products) {
     const x={...original},text=`${x.title} ${x.source}`;
     if(['hide','own'].includes(feedback[x.id]))continue;
+    if(p.audiences.length===1&&x.audience&&!p.audiences.includes(x.audience))continue;
     if(p.blockedBrands.some(b=>contains(text,b)))continue;
     const brand=[...p.preferredBrands,...p.blockedBrands].find(b=>contains(x.title,b));
     if(p.blockedBrands.length&&!brand)continue; // Never promise exclusion where brand identity is unresolved.

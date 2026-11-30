@@ -1,5 +1,5 @@
 import {clothingSizes,shoeSizes,normalizeSizes} from './sizes.mjs';
-export const defaults={budget:120,styles:[],categories:[],size:[],shoeSize:[],blockedBrands:[],preferredBrands:[],watch:'',plan:'Free'};
+export const defaults={budget:120,styles:[],categories:[],size:[],shoeSize:[],audiences:[],blockedBrands:[],preferredBrands:[],watch:'',plan:'Free'};
 export const trialLimit=membership=>membership==='Premium'?150:5;
 const categories=['Jackets','Tops','Bottoms','Footwear','Accessories','Knitwear'];
 const styles=['minimal','streetwear','classic','outdoor'];
@@ -7,13 +7,14 @@ export function normalizeProfile(p={}){
  if(!p||typeof p!=='object'||Array.isArray(p)) throw Error('Invalid profile');
  const list=(v,allowed)=>Array.isArray(v)?[...new Set(v.filter(x=>typeof x==='string'&&x.length<=80&&(!allowed||allowed.includes(x))))].slice(0,30):[];
  const budget=Number(p.budget??120); if(!Number.isFinite(budget)||budget<0||budget>100000)throw Error('Invalid budget');
- return {budget,generalBudget:Number.isFinite(p.generalBudget)?p.generalBudget:null,colors:list(p.colors),productTypes:list(p.productTypes,['new','secondhand']),watchlist:list(p.watchlist),styles:list(p.styles,styles),categories:list(p.categories,categories),size:normalizeSizes(p.size,clothingSizes),shoeSize:normalizeSizes(p.shoeSize,shoeSizes),blockedBrands:list(p.blockedBrands),preferredBrands:list(p.preferredBrands),watch:typeof p.watch==='string'?p.watch.trim().slice(0,100):'',plan:p.plan==='Premium'?'Premium':'Free'};
+ return {budget,generalBudget:Number.isFinite(p.generalBudget)?p.generalBudget:null,colors:list(p.colors),productTypes:list(p.productTypes,['new','secondhand']),watchlist:list(p.watchlist),styles:list(p.styles,styles),categories:list(p.categories,categories),size:normalizeSizes(p.size,clothingSizes),shoeSize:normalizeSizes(p.shoeSize,shoeSizes),audiences:list(p.audiences,['mens','womens']),blockedBrands:list(p.blockedBrands),preferredBrands:list(p.preferredBrands),watch:typeof p.watch==='string'?p.watch.trim().slice(0,100):'',plan:p.plan==='Premium'?'Premium':'Free'};
 }
 export function rank(products,raw={},feedback={}){
  const p=normalizeProfile(raw);const ranked=[];
  for(const x of products){
   if(x.currency!=='CAD'||!Number.isFinite(x.price)||x.price<0||x.price>p.budget||p.blockedBrands.some(b=>b.toLowerCase()===x.brand.toLowerCase()))continue;
   if(p.productTypes.length&&!p.productTypes.includes(x.condition==='New'?'new':'secondhand'))continue;
+  if(p.audiences.length&&x.audience&&x.audience!=='unisex'&&!p.audiences.includes(x.audience))continue;
   const sizes=x.category==='Footwear'?p.shoeSize:x.category==='Accessories'?[]:p.size;
   const matchingSizes=x.sizes?sizes.filter(size=>x.sizes.includes(size)):[];
   if(sizes.length&&x.sizes&&!matchingSizes.length)continue;

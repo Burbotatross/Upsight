@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30 — Updated welcome copy and added audience preferences
+
+- Replaced the welcome-page copy, removed the specified bottom section, and removed the Canadian discovery/CAD line from sign-in and sign-up.
+- Added optional multi-select men's and women's preferences across onboarding and My Profile. Selections persist, appear in review, filter tagged demo finds, and shape live searches; unisex and unclassified listings remain eligible.
+- Verified with unit/API/database tests, authenticated profile flows, public welcome/signup checks, and the production build. No paid provider searches were run.
+
 ## 2026-11-29 — Added multiple clothing and footwear sizes
 
 - Changed the Free sidebar label to “Free Membership” and removed its daily-discovery description.

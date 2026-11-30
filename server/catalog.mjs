@@ -7,5 +7,5 @@ const types = [
 const colors=['Black','Stone','Olive','Navy','Cream','Rust'];
 export const catalog = Array.from({length:180},(_,i)=>{
  const [category,name,sizes]=types[i%types.length]; const n=Math.floor(i/6); const discounted=(n+i)%3===0; const price=24+((i*17+category.length*3)%137); const color=colors[(n+i)%6];
- return {id:`demo-${i+1}`,title:`${color} ${name}`,brand:brands[(n*3+i)%6],category,style:styles[(i+n)%4],color,condition:'Secondhand',price:discounted?Math.round(price*.65):price,currency:'CAD',sizes:i%11===0?null:sizes.filter((_,j)=>(i+j)%5!==0),source:'Demo resale catalog',evidence:'Fictional secondhand trial item · no verifiable comparison',synthetic:true,updatedAt:'2026-11-28T00:00:00Z'};
+ return {id:`demo-${i+1}`,title:`${color} ${name}`,brand:brands[(n*3+i)%6],category,style:styles[(i+n)%4],color,condition:'Secondhand',price:discounted?Math.round(price*.65):price,currency:'CAD',sizes:i%11===0?null:sizes.filter((_,j)=>(i+j)%5!==0),audience:i%3===0?'mens':i%3===1?'womens':'unisex',source:'Demo resale catalog',evidence:'Fictional secondhand trial item · no verifiable comparison',synthetic:true,updatedAt:'2026-11-28T00:00:00Z'};
 });

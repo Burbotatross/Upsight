@@ -52,6 +52,7 @@ try {
   }
   const clothing=page.getByRole('group',{name:'Clothing sizes'});
   const footwear=page.getByRole('group',{name:'Footwear sizes · US'});
+  const audiences=page.getByRole('group',{name:'Audience preferences'});
   await expect(clothing.getByRole('button',{name:'S',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(footwear.getByRole('button',{name:'8',exact:true})).toHaveAttribute('aria-pressed','true');
   await clothing.getByRole('button',{name:'S',exact:true}).click();
@@ -61,6 +62,10 @@ try {
     await page.waitForTimeout(1200);
     for(const value of values)await expect(group.getByRole('button',{name:value,exact:true})).toHaveAttribute('aria-pressed','true');
   }
+  await audiences.getByRole('button',{name:'Menswear',exact:true}).click();
+  await audiences.getByRole('button',{name:'Womenswear',exact:true}).click();
+  await expect(audiences.getByRole('button',{name:'Menswear',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(audiences.getByRole('button',{name:'Womenswear',exact:true})).toHaveAttribute('aria-pressed','true');
   const classic=page.getByRole('group',{name:'Styles and aesthetics'}).getByRole('button',{name:'classic',exact:true});
   await classic.click();
   await page.waitForTimeout(1500);
@@ -108,6 +113,7 @@ try {
   const stored=await (await page.request.get(base+'/api/me')).json();
   assert.deepEqual(stored.profile.size,['M','L']);
   assert.deepEqual(stored.profile.shoeSize,['9','10']);
+  assert.deepEqual(stored.profile.audiences,['mens','womens']);
   await clothing.locator('..').screenshot({path:'generated-artifacts/multiple-sizes-desktop.jpg'});
   await expect(classic).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'Discover',exact:true}).click();
@@ -156,11 +162,14 @@ try {
   await page.goto(base+'/onboarding');
   await expect(clothing.getByRole('button',{name:'M',exact:true})).toHaveAttribute('aria-pressed','true');
   await expect(clothing.getByRole('button',{name:'L',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(audiences.getByRole('button',{name:'Menswear',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(audiences.getByRole('button',{name:'Womenswear',exact:true})).toHaveAttribute('aria-pressed','true');
   await footwear.getByRole('button',{name:'11',exact:true}).click();
   await page.getByRole('button',{name:'Save & continue',exact:true}).click();
   await page.getByRole('button',{name:'Save & continue',exact:true}).click();
   await expect(page.locator('.review-grid')).toContainText('Clothing sizes: M, L');
   await expect(page.locator('.review-grid')).toContainText('Footwear sizes (US): 9, 10, 11');
+  await expect(page.locator('.review-grid')).toContainText('Audience preferences');
   await page.getByRole('button',{name:'Confirm my profile',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
   assert.equal(searches,0,'UI interaction must never trigger Serper');

@@ -32,6 +32,14 @@ test('online search includes all selected relevant sizes as alternatives and kee
   assert.equal(searchKey({...profile,size:['L','M']}),searchKey({...profile,size:['M','L']}));
   assert.doesNotMatch(buildSearch({...profile,size:[],shoeSize:[]}).q,/\bsize\b/);
 });
+test('online search targets selected audience and filters listings with explicit opposing labels',()=>{
+  assert.match(buildSearch({...profile,audiences:['mens']}).q,/men's/);
+  assert.match(buildSearch({...profile,audiences:['womens']}).q,/women's/);
+  assert.match(buildSearch({...profile,audiences:['mens','womens']}).q,/\(men's OR women's\)/);
+  const explicit=normalizeProducts([row(201,{title:"Women's cotton shirt"}),row(202,{title:"Men's cotton shirt"}),row(203,{title:'Cotton shirt'})]);
+  const womens=rankDiscovery(explicit,{...profile,audiences:['womens']},{},'Free',fx);
+  assert.deepEqual([...womens.items,...womens.previews].map(product=>product.title),["Women's cotton shirt",'Cotton shirt']);
+});
 
 test('price parsing never infers CAD from a dollar sign or Canadian targeting',()=>{
   assert.deepEqual(parsePrice('$19.90'),{price:19.9,currency:null,displayPrice:'$19.90'});

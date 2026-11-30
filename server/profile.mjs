@@ -5,7 +5,7 @@ export const profileDefaults = {
   firstName:'', displayName:'', country:'Canada', province:'', city:'', postalCode:'',
   latitude:null, longitude:null, locationId:'', radius:25,
   productTypes:[], fulfillment:[], budget:120, maxBudget:120,
-  styles:[], categories:[], size:[], shoeSize:[], blockedBrands:[], preferredBrands:[],
+  styles:[], categories:[], size:[], shoeSize:[], audiences:[], blockedBrands:[], preferredBrands:[],
   colors:[], secondhandConditions:[], watch:'', watchlist:[],
 };
 const text=(length=80)=>z.string().trim().max(length);
@@ -25,6 +25,7 @@ export const profileSchema=z.object({
   budget:z.number().finite().min(0).max(100000),maxBudget:z.number().finite().min(0).max(100000),
   styles:list(z.enum(['minimal','streetwear','classic','outdoor'])),
   categories:list(z.enum(['Jackets','Tops','Bottoms','Footwear','Accessories','Knitwear'])),
+  audiences:z.array(z.enum(['mens','womens'])).max(30).transform(v=>[...new Set(v)]).refine(v=>v.length<=2).default([]),
   size:sizeList(clothingSizes),shoeSize:sizeList(shoeSizes),
   blockedBrands:list(),preferredBrands:list(),colors:list(),
   secondhandConditions:list(z.enum(['Like new','Good','Fair'])),watch:text(100),watchlist:list(text(100)),

@@ -20,6 +20,7 @@ export type Profile = {
   maxBudget: number;
   styles: string[];
   categories: string[];
+  audiences: ("mens" | "womens")[];
   size: string[];
   shoeSize: string[];
   blockedBrands: string[];
@@ -55,6 +56,7 @@ export type Product = {
   updatedAt: string;
   evidence: string;
   sizes: string[] | null;
+  audience?: "mens" | "womens" | "unisex" | null;
   explanation?: string;
   sizeStatus?: string;
   synthetic?: boolean;
@@ -115,6 +117,7 @@ export const initialProfile: Profile = {
   maxBudget: 120,
   styles: [],
   categories: [],
+  audiences: [],
   size: [],
   shoeSize: [],
   blockedBrands: [],

@@ -87,6 +87,7 @@ function normalizeProfile(profile: Profile): Profile {
     blockedBrands: clean(profile.blockedBrands),
     preferredBrands: clean(profile.preferredBrands),
     watchlist: clean(profile.watchlist),
+    audiences: (profile.audiences || []).filter((item): item is Profile["audiences"][number] => item === "mens" || item === "womens"),
   };
 }
 
@@ -173,7 +174,7 @@ function Landing() {
       <div className="hero-copy">
         <span className="eyebrow">A little more you. A little less scrolling.</span>
         <h1>YOUR DAILY<br /><em>CATCH.</em></h1>
-        <p>A personal fashion discovery space for finding pieces that fit your taste, your budget, and the way you like to shop — new or secondhand, all in one considered edit.</p>
+        <p>A curation of new and secondhand fashion curated to your style. Brought to you daily by Upsight.</p>
         <div className="hero-actions"><a className="primary" href={`${basePath}/sign-up`}>Find your daily catch</a><a className="text-link" href={`${basePath}/sign-in`}>Already have an account?</a></div>
       </div>
       <div className="hero-art" aria-label="Illustrated fashion discovery preview">
@@ -183,15 +184,14 @@ function Landing() {
         </div>
       </div>
     </section>
-    <section className="landing-band"><h2>Good finds, found your way.</h2><p>Upsight brings together a synthetic preview of fashion discovery today, built around the things you actually care about: fit, style, spending comfort, where you shop, and what you want to leave behind. Set your preferences once; adjust them whenever your taste shifts.</p></section>
-    <section className="landing-bottom"><h2>A thoughtful edit starts with what matters to you.</h2><a className="primary" href={`${basePath}/sign-up`}>Start with your profile</a></section>
+    <section className="landing-band"><h2>Good finds, found your way.</h2><p>Upsight takes your fashion preferences and browses local classifieds, new releases, and weird places to connect you with your next big score.</p></section>
     <footer className="landing-footer"><span>UPSIGHT / YOUR DAILY CATCH</span></footer>
   </div>;
 }
 
 function AuthFrame({ kind }: { kind: "sign-in" | "sign-up" }) {
   return <div className="auth-shell">
-    <aside className="auth-aside"><Brand /><div className="auth-aside-copy"><small>YOUR DAILY CATCH</small><h1>{kind === "sign-in" ? "A familiar place to find something new." : "Make room for a better kind of find."}</h1><p>Your Upsight account keeps your style profile, saved finds and shopping preferences together — ready whenever you are.</p></div><small>CANADIAN FASHION DISCOVERY / CAD</small></aside>
+    <aside className="auth-aside"><Brand /><div className="auth-aside-copy"><small>YOUR DAILY CATCH</small><h1>{kind === "sign-in" ? "A familiar place to find something new." : "Make room for a better kind of find."}</h1><p>Your Upsight account keeps your style profile, saved finds and shopping preferences together — ready whenever you are.</p></div></aside>
     <div className="auth-main"><div style={{ width: "100%", maxWidth: 460 }}>
       {kind === "sign-in" ? <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /> : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} />}
       <p className="auth-footnote">Your account and shopping profile are private to you.</p>
@@ -277,8 +277,8 @@ function ChipGroup({ title, values, selected, onToggle, optional = false }: { ti
 
 function ProfileControl({ profile, onChange, name }: { profile: Profile; onChange: (next: Profile) => void; name: keyof Profile }) {
   const stringValue = typeof profile[name] === "string" ? profile[name] as string : "";
-  const toggle = (key: "productTypes" | "fulfillment" | "styles" | "categories" | "colors" | "secondhandConditions", value: string) => {
-    const current = profile[key] as string[];
+  const toggle = (key: "productTypes" | "fulfillment" | "styles" | "categories" | "colors" | "secondhandConditions" | "audiences", value: string) => {
+    const current = (profile[key] || []) as string[];
     onChange({ ...profile, [key]: current.includes(value) ? current.filter(item => item !== value) : [...current, value] });
   };
   const brandList = (key: "blockedBrands" | "preferredBrands" | "watchlist", label: string, help?: string) => <label key={key}>{label}{help && <small style={{ fontWeight: 400, color: "#65756b" }}>{help}</small>}<input value={(profile[key] as string[]).join(", ")} onChange={e => onChange({ ...profile, [key]: e.target.value.split(",").map(item => item.trim()) })} placeholder="Separate entries with commas" /></label>;
@@ -290,6 +290,7 @@ function ProfileControl({ profile, onChange, name }: { profile: Profile; onChang
     case "styles": return <ChipGroup title="Styles and aesthetics" values={styles} selected={profile.styles} onToggle={value => toggle("styles", value)} optional />;
     case "categories": return <ChipGroup title="Categories to include" values={categories} selected={profile.categories} onToggle={value => toggle("categories", value)} optional />;
     case "colors": return <ChipGroup title="Colours you gravitate toward" values={colors} selected={profile.colors} onToggle={value => toggle("colors", value)} optional />;
+    case "audiences": return <ChipGroup title="Audience preferences" values={["Menswear", "Womenswear"]} selected={(profile.audiences || []).map(value => value === "mens" ? "Menswear" : "Womenswear")} onToggle={value => toggle("audiences", value === "Menswear" ? "mens" : "womens")} optional />;
     case "secondhandConditions": return <ChipGroup title="Secondhand condition" values={[...conditions]} selected={profile.secondhandConditions} onToggle={value => toggle("secondhandConditions", value)} optional />;
     case "budget": return <label>General shopping budget (CAD)<input type="number" min="0" max="100000" value={profile.budget} onChange={e => onChange({ ...profile, budget: Number(e.target.value) })} /><small style={{ fontWeight: 400, color: "#65756b" }}>A flexible guide for your edit.</small></label>;
     case "maxBudget": return <label>Maximum spend per item (CAD)<input type="number" min="0" max="100000" value={profile.maxBudget} onChange={e => onChange({ ...profile, maxBudget: Number(e.target.value) })} /><small style={{ fontWeight: 400, color: "#65756b" }}>A hard ceiling. Items above this amount are outside your limit.</small></label>;
@@ -379,7 +380,7 @@ function Onboarding({ account, setAccount, profile, setProfile, email, imageUrl,
       <LocationPicker profile={profile} onChange={setProfile} error={locationError} onError={setLocationError} />
       <ChipGroup title="Shopping sources" values={sources.map(item => item.label)} selected={profile.productTypes.map(value => sources.find(item => item.value === value)?.label || "")} onToggle={value => { const key = sources.find(item => item.label === value)?.value as Profile["productTypes"][number]; setProfile(current => ({ ...current, productTypes: current.productTypes.includes(key) ? current.productTypes.filter(item => item !== key) : [...current.productTypes, key] })); }} optional />
       <ChipGroup title="Fulfillment preferences" values={fulfillmentOptions.map(item => item.label)} selected={profile.fulfillment.map(value => fulfillmentOptions.find(item => item.value === value)?.label || "")} onToggle={value => { const key = fulfillmentOptions.find(item => item.label === value)?.value as Profile["fulfillment"][number]; setProfile(current => ({ ...current, fulfillment: current.fulfillment.includes(key) ? current.fulfillment.filter(item => item !== key) : [...current.fulfillment, key] })); }} optional />
-      <ProfileControl profile={profile} onChange={setProfile} name="styles" /><ProfileControl profile={profile} onChange={setProfile} name="categories" /><ProfileControl profile={profile} onChange={setProfile} name="colors" />
+      <ProfileControl profile={profile} onChange={setProfile} name="styles" /><ProfileControl profile={profile} onChange={setProfile} name="categories" /><ProfileControl profile={profile} onChange={setProfile} name="colors" /><ProfileControl profile={profile} onChange={setProfile} name="audiences" />
       <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="size" /><ProfileControl profile={profile} onChange={setProfile} name="shoeSize" /></div>
       <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="budget" /><ProfileControl profile={profile} onChange={setProfile} name="maxBudget" /></div>
       <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="blockedBrands" /><ProfileControl profile={profile} onChange={setProfile} name="preferredBrands" /></div>
@@ -411,6 +412,7 @@ function Onboarding({ account, setAccount, profile, setProfile, email, imageUrl,
     if (step === 3) return <div className="preferences" style={{ padding: 0, border: 0, boxShadow: "none" }}>
       <ChipGroup title="Styles and aesthetics" values={styles} selected={profile.styles} onToggle={value => toggle("styles", value)} optional />
       <ChipGroup title="Colours you gravitate toward" values={colors} selected={profile.colors} onToggle={value => setProfile(current => ({ ...current, colors: current.colors.includes(value) ? current.colors.filter(item => item !== value) : [...current.colors, value] }))} optional />
+      <ProfileControl profile={profile} onChange={setProfile} name="audiences" />
       <div className="form-row"><ProfileControl profile={profile} onChange={setProfile} name="size" /><ProfileControl profile={profile} onChange={setProfile} name="shoeSize" /></div>
     </div>;
     if (step === 4) return <div className="preferences" style={{ padding: 0, border: 0, boxShadow: "none" }}>
@@ -428,6 +430,7 @@ function Onboarding({ account, setAccount, profile, setProfile, email, imageUrl,
         <div className="review-item"><strong>Shopping area</strong>{profile.locationId ? `${profile.city}, ${profile.province}` : "Choose a validated location"} · {profile.radius} km</div>
         <div className="review-item"><strong>Sources & fulfillment</strong>{[...profile.productTypes.map(value => value === "new" ? "New retail" : "Secondhand"), ...profile.fulfillment.map(value => fulfillmentOptions.find(item => item.value === value)?.label)].filter(Boolean).join(", ") || "Not specified"}</div>
         <div className="review-item"><strong>Style & categories</strong>{[...profile.styles, ...profile.categories].join(", ") || "Not specified"}</div>
+        <div className="review-item"><strong>Audience preferences</strong>{(profile.audiences || []).map(value => value === "mens" ? "Menswear" : "Womenswear").join(", ") || "No audience filter"}</div>
         <div className="review-item"><strong>Preferred colours</strong>{profile.colors.join(", ") || "Not specified"}</div>
         <div className="review-item"><strong>Budget</strong>Flexible guide: CAD {profile.budget} · Maximum: CAD {profile.maxBudget}</div>
         <div className="review-item"><strong>Size & condition</strong>{[`Clothing sizes: ${profile.size.join(", ") || "No preference"}`, `Footwear sizes (US): ${profile.shoeSize.join(", ") || "No preference"}`, ...profile.secondhandConditions].join(" · ")}</div>

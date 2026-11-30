@@ -24,6 +24,8 @@
 - City autocomplete must support partial names across Canadian communities, including Calgary and Kamloops, and retain server-side official-location validation.
 - Profile and Saved Finds controls must retain focus and selections during re-renders and delayed requests. Verify real multi-character typing and persistent dropdown/chip selections, not just programmatic field filling.
 - Clothing and footwear sizes support multiple independent selections in onboarding and My Profile. Match any selected size; an empty selection means no preference. Preserve existing single-size profiles when reading or saving them.
+- Users may optionally select men's, women's, or both audience preferences in onboarding and My Profile. Unisex trial finds remain included; live searches use the selected audience terms and exclude listings explicitly labeled for the opposing audience. An empty selection keeps the previous broad matching behavior.
+- Welcome copy describes the requested discovery concept; the About this demo notice remains the source of truth for current automation limits.
 - The Free sidebar membership label is exactly **Free Membership**; omit its “Your daily discovery…” description.
 - Radius, fulfillment and detailed secondhand-condition preferences are saved for future supported feeds; current fixtures cannot substantiate them.
 - The user approved a Serper shopping demonstrator with labelled Google Shopping links. All fictional trial items are secondhand and fill the daily 5 Free / up to 150 demo Premium selection; online-market generation is capped at five matching listings for every membership, with unchanged request limits.

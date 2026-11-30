@@ -29,9 +29,13 @@ try {
   await setupClerkTestingToken({page});
   await page.goto(base+'/dashboard');
   await expect(page.getByRole('link',{name:'Create your account',exact:true})).toBeVisible();
+  await expect(page.getByText('A curation of new and secondhand fashion curated to your style. Brought to you daily by Upsight.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Upsight takes your fashion preferences and browses local classifieds, new releases, and weird places to connect you with your next big score.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'A thoughtful edit starts with what matters to you.'})).toHaveCount(0);
   assert.equal((await page.request.get(base+'/api/me')).status(),401);
   report('public landing and protected dashboard/API');
   await page.goto(base+'/sign-up');
+  await expect(page.getByText('CANADIAN FASHION DISCOVERY / CAD',{exact:true})).toHaveCount(0);
   await clerk.loaded({page});
   await page.getByLabel('Email address',{exact:true}).fill(email);
   await page.getByLabel('Password',{exact:true}).fill(password);
@@ -120,6 +124,9 @@ try {
     for(const value of values)await group.getByRole('button',{name:value,exact:true}).click();
     for(const value of values)await expect(group.getByRole('button',{name:value,exact:true})).toHaveAttribute('aria-pressed','true');
   }
+  const audienceGroup=page.getByRole('group',{name:'Audience preferences'});
+  await audienceGroup.getByRole('button',{name:'Menswear',exact:true}).click();
+  await expect(audienceGroup.getByRole('button',{name:'Menswear',exact:true})).toHaveAttribute('aria-pressed','true');
   await page.getByRole('button',{name:'Save profile changes'}).click();
   await expect(page.getByText('Profile changes saved.')).toBeVisible();
   await page.setViewportSize({width:390,height:844});
@@ -135,7 +142,7 @@ try {
   await continueButton.click();
   await expect(page.getByRole('heading',{name:'Discover your next find.'})).toBeVisible();
   account=await (await page.request.get(base+'/api/me')).json();
-  assert.equal(account.profile.displayName,'Updated Tester');assert.equal(account.profile.postalCode,'M5V 2T6');assert.deepEqual(account.profile.size,['M','L']);assert.deepEqual(account.profile.shoeSize,['9','10']);assert.equal(account.profile.radius,25);assert.equal(account.saved.length,1);
+  assert.equal(account.profile.displayName,'Updated Tester');assert.equal(account.profile.postalCode,'M5V 2T6');assert.deepEqual(account.profile.size,['M','L']);assert.deepEqual(account.profile.shoeSize,['9','10']);assert.deepEqual(account.profile.audiences,['mens']);assert.equal(account.profile.radius,25);assert.equal(account.saved.length,1);
   report('profile editing, responsive profile, sign-out/sign-in persistence');
   const userB=await clerkClient.users.createUser({emailAddress:[otherEmail],password});created.push(userB.id);
   const contextB=await browser.newContext();const pageB=await contextB.newPage();

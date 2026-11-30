@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {catalog} from '../server/catalog.mjs';import {rank,defaults,normalizeProfile} from '../server/ranking.mjs';
-test('catalog has 180 unique synthetic secondhand fixtures',()=>{assert.equal(catalog.length,180);assert.equal(new Set(catalog.map(x=>x.id)).size,180);assert.ok(catalog.every(x=>x.synthetic&&x.currency==='CAD'&&x.condition==='Secondhand'));});
+test('catalog has 180 unique synthetic secondhand fixtures',()=>{assert.equal(catalog.length,180);assert.equal(new Set(catalog.map(x=>x.id)).size,180);assert.ok(catalog.every(x=>x.synthetic&&x.currency==='CAD'&&x.condition==='Secondhand'&&['mens','womens','unisex'].includes(x.audience)));});
 test('Free has five, demo Premium unlocks up to 150 matching fixtures with deterministic ordering',()=>{
  assert.equal(rank(catalog,defaults).length,5);
  const premium=rank(catalog,{...defaults,budget:1000,plan:'Premium'});
@@ -22,6 +22,14 @@ test('multiple sizes match any selected size in the appropriate category',()=>{
  assert.equal(result.find(x=>x.id==='clothes-l').sizeStatus,'Sample lists size L');
  assert.equal(rank(fixtures,{...prefs,size:[],shoeSize:[]}).length,8);
  assert.deepEqual(normalizeProfile({size:'M',shoeSize:'9'}).size,['M']);
+});
+test('audience selections filter explicitly tagged samples while retaining unisex finds',()=>{
+ const womens=rank(catalog,{...defaults,audiences:['womens'],plan:'Premium'});
+ const mens=rank(catalog,{...defaults,audiences:['mens'],plan:'Premium'});
+ assert.ok(womens.length>0&&mens.length>0);
+ assert.ok(womens.every(x=>x.audience==='womens'||x.audience==='unisex'));
+ assert.ok(mens.every(x=>x.audience==='mens'||x.audience==='unisex'));
+ assert.ok(rank(catalog,{...defaults,audiences:['mens','womens'],plan:'Premium'}).length>womens.length);
 });
 test('no filler',()=>assert.equal(rank(catalog,{...defaults,budget:0}).length,0));
 test('unknown size explicitly labeled',()=>{const x=catalog.find(x=>!x.sizes&&x.category!=='Accessories'&&x.price<=120);assert.equal(rank([x],defaults)[0].sizeStatus,'Size unverified')});

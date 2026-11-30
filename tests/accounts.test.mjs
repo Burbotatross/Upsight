@@ -40,6 +40,13 @@ test('multiple sizes validate and legacy single-size accounts remain compatible'
   assert.deepEqual(response.profile.size,['M']);assert.deepEqual(response.profile.shoeSize,['9']);
   assert.deepEqual(profileSchema.parse({...profileDefaults,size:[],shoeSize:[]}).size,[]);
 });
+test('audience preferences accept men and women selections and feed recommendations',()=>{
+  const profile=profileSchema.parse({...profileDefaults,audiences:['womens','mens','womens']});
+  assert.deepEqual(profile.audiences,['womens','mens']);
+  assert.deepEqual(recommendationProfile(profile,'Free').audiences,['womens','mens']);
+  assert.deepEqual(profileSchema.parse({...profileDefaults,audiences:undefined}).audiences,[]);
+  assert.equal(profileSchema.safeParse({...profileDefaults,audiences:['kids']}).success,false);
+});
 
 test('private account routes reject unauthenticated requests',async()=>{
   const app=express();app.use(express.json());
