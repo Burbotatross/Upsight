@@ -581,8 +581,9 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
       {!isSynthetic && comparisonText && <p className={`price-check-note ${priceCheckStatus === "usd-may-exceed" ? "price-check-warning" : ""}`}>{comparisonText}</p>}
       {explanation && <p className="match">{explanation}</p>}
       {product.evidence && <p className="evidence">{product.evidence}</p>}
-      <p className="meta">{sizeLabel}<br />
-         Source-reported availability: unknown<br />{isSynthetic ? "Fictional secondhand item" : `${product.source || "Live source"} · fetched ${timeLabel}`}</p>
+      <p className="meta">{sizeLabel}{!isSynthetic && <>
+        <br />Source-reported availability: unknown<br />{product.source || "Live source"} · fetched {timeLabel}
+      </>}</p>
       {!isSynthetic && link && <a className="product-link" href={link.href} target="_blank" rel="noreferrer noopener">{link.label}</a>}
       <div className="actions">
         <button type="button" aria-pressed={feedback === "like"} onClick={() => onFeedback("like")}>Interested</button>
