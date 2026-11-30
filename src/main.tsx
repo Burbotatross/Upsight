@@ -832,7 +832,7 @@ function Sidebar({ page, account, choose, signOut, onMembershipChange }: { page:
   const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Saved deals", path: "/saved", icon: "heart" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
   return <aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div>
     <nav aria-label="Main navigation">{nav.map(item => <button key={item.path} className={page === item.label ? "nav active" : "nav"} onClick={() => choose(item.path)}><Icon name={item.icon} />{item.label}{item.label === "Saved deals" && account.saved.length > 0 && <small>{account.saved.length}</small>}</button>)}</nav>
-    <div className="side-bottom"><strong>{account.membership === "Free" ? "Free Menbership" : "Premium membership · demo"}</strong>{account.membership === "Premium" && <p>Premium demo · up to 150 daily secondhand finds.</p>}<DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange} placement="sidebar" /><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
+    <div className="side-bottom"><strong>{account.membership === "Free" ? "Free Membership" : "Premium membership · demo"}</strong>{account.membership === "Premium" && <p>Premium demo · up to 150 daily secondhand finds.</p>}<DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange} placement="sidebar" /><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
   </aside>;
 }
 

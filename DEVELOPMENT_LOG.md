@@ -2,7 +2,7 @@
 
 ## 2026-11-29 — Added multiple clothing and footwear sizes
 
-- Changed the Free sidebar label to the requested “Free Menbership” and removed its daily-discovery description.
+- Changed the Free sidebar label to “Free Membership” and removed its daily-discovery description.
 - Reused selectable chips for clothing and US footwear sizes in onboarding and My Profile. Multiple choices persist, can be independently removed and appear in the onboarding review.
 - Trial products match any chosen size. Online searches include all relevant size alternatives. Legacy single-size profiles are normalized on read/save without rewriting stored accounts or changing the database schema.
 - Verified 28 unit/API/database tests, the production build, and signed-in desktop/mobile checks for legacy preservation, multiple selection, save/reload, onboarding review and cached listing generation. No Serper provider calls were made during these checks.

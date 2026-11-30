@@ -39,7 +39,7 @@ try {
   await page.waitForTimeout(1800);
   await expect(display).toHaveValue('Persistent profile edit');
   await expect(display).toBeFocused();
-  await expect(page.locator('aside .side-bottom > strong')).toHaveText('Free Menbership');
+  await expect(page.locator('aside .side-bottom > strong')).toHaveText('Free Membership');
   await expect(page.getByText('Your daily discovery, in a considered preview.')).toHaveCount(0);
   for(const [label,value] of [['Local search radius','50']]) {
     const field=page.getByLabel(label);
