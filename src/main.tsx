@@ -185,7 +185,6 @@ function Landing() {
       </div>
     </section>
     <section className="landing-band"><h2>Good finds, found your way.</h2><p>Upsight takes your fashion preferences and browses local classifieds, new releases, and weird places to connect you with your next big score.</p></section>
-    <footer className="landing-footer"><span>UPSIGHT / YOUR DAILY CATCH</span></footer>
   </div>;
 }
 
