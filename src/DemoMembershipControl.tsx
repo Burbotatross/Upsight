@@ -5,9 +5,10 @@ type DemoMembershipControlProps = {
   membership: Account["membership"];
   onMembershipChange: (membership: Account["membership"]) => Promise<boolean>;
   placement: "sidebar" | "profile";
+  openRequest?: number;
 };
 
-export default function DemoMembershipControl({ membership, onMembershipChange, placement }: DemoMembershipControlProps) {
+export default function DemoMembershipControl({ membership, onMembershipChange, placement, openRequest = 0 }: DemoMembershipControlProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -15,6 +16,10 @@ export default function DemoMembershipControl({ membership, onMembershipChange, 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const nextMembership = membership === "Free" ? "Premium" : "Free";
+
+  useEffect(() => {
+    if (openRequest > 0 && membership === "Free") { setError(""); setOpen(true); }
+  }, [openRequest]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -69,7 +74,7 @@ export default function DemoMembershipControl({ membership, onMembershipChange, 
             ? <>Premium demo includes up to <strong>150 secondhand finds each day</strong> for <strong>CAD $9.99 per month</strong>.</>
             : "Switching to Free demo returns your daily secondhand selection to up to 5 finds."}
         </p>
-        <p className="membership-availability">Finds depend on your saved preferences and available matching trial items. Your saved deals stay with your account when switching plans.</p>
+        <p className="membership-availability">Finds depend on your saved preferences and available matching trial items. Your favourites stay with your account when switching plans.</p>
         <div id={`${dialogId}-disclaimer`} className="membership-disclaimer">
           <strong>This is a demo only.</strong>
           <span>No payment will be taken. There is no subscription, and no payment details are required.</span>

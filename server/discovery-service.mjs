@@ -1,6 +1,6 @@
 import {buildSearch,searchKey,normalizeProducts,rankDiscovery,discoveryLimit,discoveryLimitations} from './discovery-products.mjs';
 import {profileDefaults,recommendationProfile} from './profile.mjs';
-import {catalog as trialCatalog} from './catalog.mjs';
+import {accountTrialCatalog} from './trial-service.mjs';
 import {rank} from './ranking.mjs';
 import {getExchangeRate as defaultExchangeRate,checkPrice} from './exchange-rate.mjs';
 
@@ -50,7 +50,7 @@ export function createDiscoveryService({pool,fetcher=fetch,apiKey=()=>process.en
     const poolItems=state?.cache_key===key?state.cached_items||[]:[];
     const fx=poolItems.length||(state?.products||[]).length?await getExchangeRate():null;
     const selected=rankDiscovery(poolItems,recommendationProfile(profile,account.membership),account.feedback,account.membership,fx);
-    const trialItems=rank(trialCatalog,{...recommendationProfile(profile,account.membership),productTypes:['secondhand']},account.feedback);
+    const trialItems=rank(await accountTrialCatalog(pool,account,now),{...recommendationProfile(profile,account.membership),productTypes:['secondhand']},account.feedback);
     // Only account-owned, previously displayed snapshots are returned for Saved.
     const savedSet=new Set(account.saved||[]);
     const catalog=(state?.products||[]).filter(x=>savedSet.has(x.id)).map(x=>({

@@ -26,7 +26,7 @@ export const api = {
     request<Account>("/api/me", { method: "PUT", body: JSON.stringify({ profile, step, ...options }) }, "Your changes couldn’t be saved."),
   setDemoMembership: (membership: "Premium" | "Free") =>
     request<Account>("/api/demo-membership", { method: "PUT", body: JSON.stringify({ membership, demoConsent: true }) }, "Your demo membership couldn’t be updated."),
-  catalog: () => request<import("./types").Product[]>("/api/catalog", {}, "Catalog unavailable. Refresh to retry."),
+  catalog: () => request<import("./types").Product[]>("/api/trial-catalog", {}, "Catalog unavailable. Refresh to retry."),
   recommendations: () =>
     request<{ items: import("./types").Product[]; limit: number; mode: string; limitations: string[] }>("/api/recommendations", {
       method: "POST",
@@ -36,6 +36,16 @@ export const api = {
     method: "PUT",
     body: JSON.stringify({ saved }),
   }, "This find couldn’t be saved."),
+  saveSellerFavorite: (id: string, favorite: boolean) =>
+    request<{ saved: string[] }>(`/api/seller-favorites/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify({ favorite }),
+    }, "This seller couldn’t be updated in Favourites."),
+  stylist: () => request<import("./types").StylistResponse>("/api/stylist"),
+  generateStylist: () => request<import("./types").StylistResponse>("/api/stylist/generate", {
+    method: "POST",
+    body: JSON.stringify({}),
+  }, "The Stylist couldn’t create outfits. Please try again."),
   saveFeedback: (feedback: Record<string, FeedbackValue>) => request<{ feedback: Record<string, FeedbackValue> }>("/api/feedback", {
     method: "PUT",
     body: JSON.stringify({ feedback }),

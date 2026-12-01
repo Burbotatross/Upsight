@@ -75,6 +75,23 @@ export type Product = {
     currencyAssumed: boolean;
   };
   score?: number;
+  sellerId?: string;
+  sellerName?: string;
+  sourcePostedAt?: string;
+};
+
+export type StylistOutfit = {
+  title: string;
+  explanation: string;
+  productIds: string[];
+};
+
+export type StylistResponse = {
+  outfits: StylistOutfit[];
+  generatedAt: string | null;
+  cached: boolean;
+  canGenerate: boolean;
+  allowanceMessage?: string;
 };
 
 export type DiscoveryResponse = {

@@ -95,12 +95,16 @@ test('brand exclusions, unresolved brand identity and own/hide feedback are hard
 
 // Minimal persistent repository double: no provider credits or development allowance are consumed.
 function harness({fetcher,now=Date.now(),budget=0,key='test-key'}={}) {
-  let state,requests=budget,account={user_id:'test-user',status:'active',profile,membership:'Free',feedback:{},saved:[]};
+  let state,trialState,requests=budget,account={user_id:'test-user',status:'active',profile,membership:'Free',feedback:{},saved:[]};
   let calls=0;
   const pool={connect:async()=>({...pool,release(){}}),query:async(sql,params=[])=>{
     if(/^(BEGIN|COMMIT|ROLLBACK)/.test(sql))return {rows:[]};
     if(sql.includes('SELECT status FROM upsight_accounts'))return {rows:[{status:account.status}]};
     if(sql.includes('SELECT * FROM upsight_accounts'))return {rows:[account]};
+    if(sql.startsWith('INSERT INTO upsight_trial_drops')) {
+      if(trialState?.day!==params[1])trialState={day:params[1],drop_at:params[2],saved_postings:{}};
+      return {rows:[trialState]};
+    }
     if(sql.startsWith('INSERT INTO upsight_discovery(')){state??={user_id:account.user_id,products:[],cached_items:[],daily_requests:0};return {rows:[]};}
     if(sql.startsWith('INSERT INTO upsight_discovery_budget'))return {rows:[]};
     if(sql.includes('SELECT requests FROM upsight_discovery_budget'))return {rows:[{requests}]};

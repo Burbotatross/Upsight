@@ -1,0 +1,24 @@
+.seller-byline{display:flex;align-items:center;gap:9px;border-top:1px solid var(--line);padding-top:12px;margin-top:9px;min-width:0}
+.seller-avatar{display:inline-grid;place-items:center;flex:0 0 54px;width:54px;height:54px;border:1px solid #bdd7bc;border-radius:50%;background:#e2eedc;color:var(--deep);font:500 19px var(--serif)}
+.seller-avatar-small{flex-basis:34px;width:34px;height:34px;font-size:13px}
+.seller-byline-text{display:grid;gap:3px;min-width:0;flex:1}
+.seller-byline-text small{font-size:10px!important}
+.seller-name{border:0;background:transparent;color:var(--deep);text-align:left;text-decoration:underline;text-underline-offset:3px;font-size:13px;font-weight:600;padding:0;overflow-wrap:anywhere}
+.seller-heart{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border:1px solid var(--line);border-radius:50%;background:var(--surface);color:var(--deep)}
+.seller-heart svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.8}
+.seller-heart[aria-pressed="true"]{background:#a94d52;color:#fff;border-color:#a94d52}
+.seller-heart[aria-pressed="true"] svg{fill:currentColor}
+.demo-posting-age{display:block;color:var(--muted);font-size:11px;margin-top:13px}
+.favourite-sellers-section{margin:28px 0 0}
+.favourite-sellers-section h2{font:500 27px var(--serif)}
+.favourite-sellers{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.seller-favorite-card{display:flex;align-items:center;gap:12px;padding:16px}
+.seller-favorite-info{display:grid;gap:6px;flex:1;min-width:0}
+.seller-favorite-info small,.seller-favorite-info>span{color:var(--muted);font-size:11px;line-height:1.5}
+.seller-favorite-info .seller-name{font-size:16px}
+.favourite-items-heading{margin-top:32px}
+.seller-profile-heading{display:flex;align-items:center;gap:18px;margin:26px 0 16px}
+.seller-profile-heading h1{margin:0 0 8px}
+.seller-profile-favorite{max-width:330px;margin-bottom:16px}
+.seller-back{margin-top:25px}
+@media(max-width:500px){.favourite-sellers{grid-template-columns:1fr}.seller-profile-heading{gap:12px}.seller-profile-heading h1{font-size:34px}}

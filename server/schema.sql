@@ -31,3 +31,26 @@ CREATE TABLE IF NOT EXISTS upsight_discovery_budget (
   id boolean PRIMARY KEY DEFAULT true CHECK (id=true),
   requests integer NOT NULL DEFAULT 0 CHECK (requests>=0)
 );
+
+-- Stable demo posting ages; saved timestamps outlive the daily drop.
+CREATE TABLE IF NOT EXISTS upsight_trial_drops (
+  user_id text PRIMARY KEY REFERENCES upsight_accounts(user_id) ON DELETE CASCADE,
+  drop_day text NOT NULL,
+  drop_at timestamptz NOT NULL,
+  saved_postings jsonb NOT NULL DEFAULT '{}'::jsonb
+);
+
+-- Private AI cache and durable per-account usage limits.
+CREATE TABLE IF NOT EXISTS upsight_stylist (
+  user_id text PRIMARY KEY REFERENCES upsight_accounts(user_id) ON DELETE CASCADE,
+  cache_key text,
+  outfits jsonb NOT NULL DEFAULT '[]'::jsonb,
+  generated_at timestamptz,
+  request_day text,
+  daily_requests integer NOT NULL DEFAULT 0,
+  last_request_at timestamptz
+);
+CREATE TABLE IF NOT EXISTS upsight_stylist_budget (
+  id boolean PRIMARY KEY DEFAULT true CHECK(id=true),
+  requests integer NOT NULL DEFAULT 0 CHECK(requests>=0)
+);

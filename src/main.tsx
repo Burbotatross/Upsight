@@ -7,6 +7,9 @@ import { Redirect, Route, Router as WouterRouter, Switch, useLocation } from "wo
 import { api } from "./api";
 import DemoMembershipControl from "./DemoMembershipControl";
 import ProductArt from "./ProductArt";
+import StylistPage from "./StylistPage";
+import { DemoPostingAge, SellerAvatar, SellerByline, SellerFavoriteCard } from "./SellerComponents";
+import "./sellers.css";
 import type { Account, FeedbackValue, LocationOption, Product, Profile } from "./types";
 import { initialProfile } from "./types";
 import "./style.css";
@@ -521,9 +524,11 @@ function DeleteAccount() {
   </>;
 }
 
-function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, synthetic }: {
+function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, synthetic, sellerFavorite = false, onSellerOpen, onSellerFavorite }: {
   product: Product; saved: boolean; feedback?: FeedbackValue; onSave: () => Promise<void>;
   onFeedback: (value: FeedbackValue) => void; fetchedAt?: string | null; synthetic?: boolean;
+  sellerFavorite?: boolean; onSellerOpen?: (id: string) => void;
+  onSellerFavorite?: (id: string, favorite: boolean) => Promise<void>;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -590,6 +595,9 @@ function ProductCard({ product, saved, feedback, onSave, onFeedback, fetchedAt, 
         <button type="button" aria-pressed={feedback === "hide"} onClick={() => onFeedback("hide")}>Not my style</button>
         <button type="button" aria-pressed={feedback === "own"} onClick={() => onFeedback("own")}>Already own</button>
       </div>
+      {isSynthetic && <DemoPostingAge postedAt={product.sourcePostedAt} />}
+      {isSynthetic && product.sellerId && product.sellerName && onSellerOpen && onSellerFavorite &&
+        <SellerByline sellerId={product.sellerId} name={product.sellerName} favorite={sellerFavorite} onOpen={onSellerOpen} onFavorite={onSellerFavorite} />}
     </div>
   </article>;
 }
@@ -629,10 +637,16 @@ function Portal() {
   const [imageError, setImageError] = useState("");
   const [catalogError, setCatalogError] = useState("");
   const [browseTab, setBrowseTab] = useState<"live" | "demo">("live");
+  const [upgradeRequest, setUpgradeRequest] = useState(0);
+  const sellerSavesPending = useRef(new Set<string>());
   const currentUserId = useRef(user?.id);
   const recommendationRequest = useRef(0);
   currentUserId.current = user?.id;
-  const page = path === "/profile" ? "My Profile" : path === "/saved" ? "Saved deals" : path === "/browse" ? "Browse catalog" : "Discover";
+  const page = path === "/profile" ? "My Profile" : path === "/saved" || path === "/favourites" ? "Favourites" : path === "/stylist" ? "Stylist" : path.startsWith("/sellers/") ? "Seller" : path === "/browse" ? "Browse catalog" : "Discover";
+
+  useEffect(() => {
+    if (path === "/stylist" && account?.membership === "Free") setUpgradeRequest(value => value + 1);
+  }, [path, account?.membership]);
 
   useEffect(() => {
     let active = true;
@@ -715,13 +729,14 @@ function Portal() {
   }, [account?.onboardingComplete, account?.profile, account?.membership, user?.id]);
 
   const choose = (next: string) => {
+    if (next === "/stylist" && account?.membership === "Free") { setUpgradeRequest(value => value + 1); return; }
     // Clicking the current section must not silently clear an active selection.
     if (next === path) return;
     setSearch(""); setCategory("All"); setCondition("All"); setLocation(next);
   };
   const refreshFeed = async () => {
     if (page === "Browse catalog" && browseTab === "live") return loadDiscover();
-    if (page === "Browse catalog" || page === "Saved deals") {
+    if (page === "Browse catalog" || page === "Favourites") {
       setCatalogError(""); setCatalogLoading(true);
       try { setDemoCatalog(await api.catalog()); } catch (reason) { setCatalogError(reason instanceof Error ? reason.message : "Fictional demo catalog unavailable."); }
       finally { setCatalogLoading(false); }
@@ -747,6 +762,24 @@ function Portal() {
       }
     }
   };
+  const favoriteSeller = async (sellerId: string, favorite: boolean) => {
+    if (!account || sellerSavesPending.current.has(sellerId)) return;
+    const ownerId = user?.id, key = `seller:${sellerId}`, wasFavorite = account.saved.includes(key);
+    sellerSavesPending.current.add(sellerId);
+    const patch = (included: boolean) => setAccount(current => {
+      if (!current || currentUserId.current !== ownerId) return current;
+      return { ...current, saved: included ? [...new Set([...current.saved, key])] : current.saved.filter(id => id !== key) };
+    });
+    patch(favorite);
+    try {
+      const result = await api.saveSellerFavorite(sellerId, favorite);
+      patch(result.saved.includes(key));
+    } catch (reason) {
+      patch(wasFavorite);
+      if (currentUserId.current === ownerId) setFeedError(reason instanceof Error ? reason.message : "This seller couldn’t be saved.");
+    } finally { sellerSavesPending.current.delete(sellerId); }
+  };
+  const openSeller = (sellerId: string) => choose(`/sellers/${encodeURIComponent(sellerId)}`);
   const respond = async (id: string, value: FeedbackValue) => {
     if (!account) return;
     const ownerId = user?.id;
@@ -793,9 +826,41 @@ function Portal() {
     return <div className="layout"><aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div><div className="side-bottom"><strong>Private by design</strong><p>Your choices stay with your account.</p></div></aside><Onboarding account={account} setAccount={setAccount} profile={profile} setProfile={setProfile} email={account.email} imageUrl={user.imageUrl || account.imageUrl} imageError={imageError} onImageUpload={uploadImage} imageBusy={imageBusy} /></div>;
   }
   if (path === "/profile") return <div className="layout">
-     <Sidebar page={page} account={account} choose={choose} signOut={signOut} onMembershipChange={updateDemoMembership} />
+     <Sidebar page={page} account={account} choose={choose} signOut={signOut} onMembershipChange={updateDemoMembership} upgradeRequest={upgradeRequest} />
      <div><Onboarding account={account} setAccount={setAccount} profile={profile} setProfile={setProfile} email={account.email} imageUrl={user.imageUrl || account.imageUrl} imageError={imageError} onImageUpload={uploadImage} imageBusy={imageBusy} isProfile onMembershipChange={updateDemoMembership} /></div>
   </div>;
+
+  const sidebar = <Sidebar page={page} account={account} choose={choose} signOut={signOut} onMembershipChange={updateDemoMembership} upgradeRequest={upgradeRequest} />;
+  if (page === "Stylist") return <div className="layout">{sidebar}<main>
+    <header><span>THE DAILY EDIT / STYLIST</span><span className="pill">{account.membership} · CAD</span></header>
+    {feedError && <p className="error-box" role="alert">{feedError}</p>}
+    {account.membership === "Premium" ? <StylistPage products={trialItems} savedIds={account.saved} onSave={saveItem} />
+      : <section><h1>Your personal Stylist.</h1><p className="subtitle">Create outfits from your daily finds with Premium demo membership.</p>
+        <button className="primary" type="button" style={{ marginTop: 20 }} onClick={() => setUpgradeRequest(value => value + 1)}>Upgrade to Premium</button></section>}
+  </main></div>;
+
+  const sellerMap = new Map(demoCatalog.filter(product => product.sellerId && product.sellerName).map(product =>
+    [product.sellerId!, { id: product.sellerId!, name: product.sellerName!, isDemo: true }]));
+  const favouriteSellers = [...sellerMap.values()].filter(seller => account.saved.includes(`seller:${seller.id}`));
+  const secondhandCard = (product: Product) => <ProductCard key={product.id} product={product} synthetic
+    saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]}
+    onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)}
+    sellerFavorite={account.saved.includes(`seller:${product.sellerId}`)} onSellerOpen={openSeller} onSellerFavorite={favoriteSeller} />;
+  if (page === "Seller") {
+    const sellerId = path.slice("/sellers/".length), seller = sellerMap.get(sellerId);
+    const products = demoCatalog.filter(product => product.sellerId === sellerId);
+    return <div className="layout">{sidebar}<main>
+      <header><span>THE DAILY EDIT / SELLER</span><span className="pill">Demo seller</span></header>
+      <button className="inline-link seller-back" type="button" onClick={() => choose("/dashboard")}>Back to Discover</button>
+      {catalogLoading ? <div className="skeleton" role="status" aria-label="Loading seller" />
+        : seller ? <><div className="seller-profile-heading"><SellerAvatar name={seller.name} /><div><h1>{seller.name}</h1><p className="subtitle">Fictional seller · {products.length} secondhand listings</p></div></div>
+          <div className="seller-profile-favorite"><SellerByline sellerId={seller.id} name={seller.name} favorite={account.saved.includes(`seller:${seller.id}`)} onOpen={openSeller} onFavorite={favoriteSeller} /></div>
+          <p className="section-note">This is the seller’s full demo catalog, separate from your personalized daily drop. Seller identities and source posting times are simulated.</p>
+          {feedError && <p className="error-box" role="alert">{feedError}</p>}
+          <section className="products" aria-label={`${seller.name} listings`}>{products.map(secondhandCard)}</section></>
+          : <div className="empty"><strong>{catalogError ? "The seller catalog couldn’t be loaded." : "Seller not found."}</strong><p>{catalogError || "Choose a seller from Discover or Favourites."}</p>{catalogError && <button type="button" className="secondary" onClick={() => window.location.reload()}>Retry</button>}</div>}
+    </main></div>;
+  }
 
   const unknownCondition = (product: Product) => !product.condition || ["unknown", "unverified"].includes(product.condition.toLowerCase());
   const matches = (product: Product) =>
@@ -818,17 +883,24 @@ function Portal() {
   })).filter((product, index, all) => account.saved.includes(product.id) && all.findIndex(item => item.id === product.id) === index);
   const savedShown = savedProducts.filter(matches);
   return <div className="layout">
-    <Sidebar page={page} account={account} choose={choose} signOut={signOut} onMembershipChange={updateDemoMembership} />
+    {sidebar}
     <main>
       <header><span>THE DAILY EDIT / {page.toUpperCase()}</span><span className="pill">{account.membership} · CAD</span></header>
-      <h1>{page === "Discover" ? "Discover your next find." : page === "Saved deals" ? "Your saved finds." : page === "Browse catalog" ? "Explore fashion finds." : "Make it yours."}</h1>
-      <p className="subtitle">{page === "Discover" ? "A curation of new finds in unique places. Cultured to your taste." : page === "Saved deals" ? "A personal shortlist, saved to your account, with each find’s source clearly noted." : "Review your current live edit alongside a separate fictional demo catalog."}</p>
+      <h1>{page === "Discover" ? "Discover your next find." : page === "Favourites" ? "Your favourites." : page === "Browse catalog" ? "Explore fashion finds." : "Make it yours."}</h1>
+      <p className="subtitle">{page === "Discover" ? "A curation of new finds in unique places. Cultured to your taste." : page === "Favourites" ? "Your favourite sellers and finds, saved to your account." : "Review your current live edit alongside a separate fictional demo catalog."}</p>
       {page === "Discover" && <div className="summary"><div><strong>{loading ? "…" : `${trialItems.length} / ${account.membership === "Premium" ? 150 : 5}`}</strong><small>Daily secondhand trial · {account.membership}</small></div><div><strong>CAD {profile.maxBudget}</strong><small>Maximum per item · live market check</small></div><div><strong>CAD {profile.budget}</strong><small>Flexible budget guide</small></div><button className="primary" onClick={() => choose("/profile")}>Edit My Profile</button></div>}
       {page === "Discover" && limitations.length > 0 && <div className="notice"><strong>About this demo</strong><ul>{limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}
        {page === "Discover" && <div className="live-status"><AlbertaDropTimer /></div>}
-       {page === "Browse catalog" && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry demo catalog</button></p>}
+       {(page === "Browse catalog" || page === "Favourites") && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry demo catalog</button></p>}
       {feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={loadDiscover}>Reload saved selection</button></p>}
-      {(page === "Discover" || page === "Browse catalog" || page === "Saved deals") && <div className="filters">
+      {page === "Favourites" && <section className="favourite-sellers-section" aria-labelledby="favourite-sellers-heading">
+        <h2 id="favourite-sellers-heading">Favourite sellers</h2>
+        {catalogLoading ? <p role="status">Loading your sellers…</p> : favouriteSellers.length
+          ? <div className="favourite-sellers">{favouriteSellers.map(seller => <SellerFavoriteCard key={seller.id} seller={seller} onOpen={openSeller} onFavorite={favoriteSeller} />)}</div>
+          : <p className="section-note">Tap the heart beside a seller’s name to keep them here.</p>}
+        <h2 className="favourite-items-heading">Favourite items</h2>
+      </section>}
+      {(page === "Discover" || page === "Browse catalog" || page === "Favourites") && <div className="filters">
         <input aria-label="Search products" placeholder="Search products or styles…" value={search} onChange={e => setSearch(e.target.value)} />
         <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>{["All", ...categories].map(value => <option key={value}>{value}</option>)}</select>
         <div className="chips">{["All", "New", "Secondhand", "Unknown"].map(value => <button type="button" key={value} aria-pressed={condition === value} className={condition === value ? "selected" : ""} onClick={() => setCondition(value)}>{value}</button>)}</div>
@@ -843,7 +915,7 @@ function Portal() {
            <section className="result-section trial-section">
               <div className="section-heading"><div><h2>Today's Curated Finds</h2></div><span>{trialShown.length} of {account.membership === "Premium" ? 150 : 5}</span></div>
              <p className="section-note">A fictional trial selection to help you explore Upsight. Every item here is secondhand; these are not retailer offers. This selection is separate from live market results and does not use your live-search allowance.</p>
-             {trialShown.length ? <section className="products" aria-label="Fictional secondhand daily trial">{trialShown.map(product => <ProductCard key={product.id} product={product} synthetic saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} />)}</section>
+             {trialShown.length ? <section className="products" aria-label="Fictional secondhand daily trial">{trialShown.map(secondhandCard)}</section>
                : <div className="empty"><strong>No matching finds in today’s trial edit.</strong><p>Try adjusting filters. The daily secondhand selection remains separate from live market results.</p></div>}
            </section>
            <section className="result-section preview-section">
@@ -869,19 +941,19 @@ function Portal() {
             </section>
           </div>
             : <div className="empty"><strong>No current live results.</strong><p>Run a search from Discover. Browse shows only that current shortlist, not your historical catalog.</p><button className="secondary" onClick={() => choose("/dashboard")}>Go to Discover</button></div>
-          : browseDemoShown.length ? <section className="products" aria-label="Fictional demo catalog">{browseDemoShown.map(product => <ProductCard key={product.id} product={product} synthetic saved={account.saved.includes(product.id)} feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} />)}</section>
+          : browseDemoShown.length ? <section className="products" aria-label="Fictional demo catalog">{browseDemoShown.map(secondhandCard)}</section>
             : <div className="empty"><strong>No matching demo products.</strong><p>Adjust the filters or refresh the fictional catalog.</p></div>
-        : savedShown.length ? <section className="products" aria-label="Saved finds">{savedShown.map(product => <ProductCard key={product.id} product={product} saved feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={product.synthetic ? null : product.updatedAt} />)}</section>
+        : savedShown.length ? <section className="products" aria-label="Saved finds">{savedShown.map(product => product.synthetic ? secondhandCard(product) : <ProductCard key={product.id} product={product} saved feedback={account.feedback[product.id]} onSave={() => saveItem(product.id)} onFeedback={value => respond(product.id, value)} fetchedAt={product.updatedAt} />)}</section>
           : <div className="empty"><strong>No finds saved yet.</strong><p>Save a live result or a fictional demo item and it will be waiting here, with its source clearly labelled.</p></div>}
     </main>
   </div>;
 }
 
-function Sidebar({ page, account, choose, signOut, onMembershipChange }: { page: string; account: Account; choose: (value: string) => void; signOut: (options?: { redirectUrl?: string }) => Promise<void>; onMembershipChange: (membership: Account["membership"]) => Promise<boolean> }) {
-  const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Saved deals", path: "/saved", icon: "heart" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
+function Sidebar({ page, account, choose, signOut, onMembershipChange, upgradeRequest = 0 }: { page: string; account: Account; choose: (value: string) => void; signOut: (options?: { redirectUrl?: string }) => Promise<void>; onMembershipChange: (membership: Account["membership"]) => Promise<boolean>; upgradeRequest?: number }) {
+  const nav = [{ label: "Discover", path: "/dashboard", icon: "spark" as const }, { label: "Favourites", path: "/saved", icon: "heart" as const }, { label: "Stylist", path: "/stylist", icon: "spark" as const }, { label: "My Profile", path: "/profile", icon: "person" as const }];
   return <aside><Brand /><div className="side-caption">YOUR DAILY CATCH</div>
-    <nav aria-label="Main navigation">{nav.map(item => <button key={item.path} className={page === item.label ? "nav active" : "nav"} onClick={() => choose(item.path)}><Icon name={item.icon} />{item.label}{item.label === "Saved deals" && account.saved.length > 0 && <small>{account.saved.length}</small>}</button>)}</nav>
-    <div className="side-bottom"><strong>{account.membership === "Free" ? "Free Membership" : "Premium membership · demo"}</strong>{account.membership === "Premium" && <p>Premium demo · up to 150 daily secondhand finds.</p>}<DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange} placement="sidebar" /><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
+    <nav aria-label="Main navigation">{nav.map(item => <button key={item.path} className={page === item.label ? "nav active" : "nav"} onClick={() => choose(item.path)}><Icon name={item.icon} />{item.label}{item.label === "Favourites" && account.saved.length > 0 && <small>{account.saved.length}</small>}</button>)}</nav>
+    <div className="side-bottom"><strong>{account.membership === "Free" ? "Free Membership" : "Premium membership · demo"}</strong>{account.membership === "Premium" && <p>Premium demo · up to 150 daily secondhand finds.</p>}<DemoMembershipControl membership={account.membership} onMembershipChange={onMembershipChange} placement="sidebar" openRequest={upgradeRequest} /><button onClick={() => signOut({ redirectUrl: basePath || "/" })}>Sign out</button><small>Private account · CAD</small></div>
   </aside>;
 }
 
@@ -900,6 +972,9 @@ function ClerkProviderWithRoutes() {
       <Route path="/dashboard" component={Portal} />
       <Route path="/browse" component={() => <Redirect to="/dashboard" />} />
       <Route path="/saved" component={Portal} />
+      <Route path="/favourites" component={Portal} />
+      <Route path="/sellers/:id" component={Portal} />
+      <Route path="/stylist" component={Portal} />
       <Route path="/profile" component={Portal} />
       <Route><Redirect to="/" /></Route>
     </Switch>

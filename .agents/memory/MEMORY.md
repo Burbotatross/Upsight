@@ -1,3 +1,4 @@
 - [Managed auth provisioning](managed-auth-provisioning.md) — imported archive names can block Clerk setup until the renamed project is reopened.
 - [Canadian location lookup](canadian-location-lookup.md) — NRCan query parameters can be silently ignored; verify returned places before relying on a filter.
 - [Shopping search evidence](shopping-search-evidence.md) — Serper's Canadian results may use Google search links and ambiguous dollar prices; validate live responses before integration.
+- [Stylist AI choice](ai-stylist-choice.md) — the user chose Replit-managed AI; an installed SDK does not mean the managed connection is provisioned.

@@ -2,7 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createServer} from 'node:http';
-import {catalog} from './catalog.mjs';
+import {catalog,withDemoPostingTimes} from './catalog.mjs';
 import {clerkMiddleware,getAuth,clerkClient} from '@clerk/express';
 import {publishableKeyFromHost} from '@clerk/shared/keys';
 import {ZodError} from 'zod';
@@ -20,7 +20,7 @@ app.use(clerkMiddleware((req)=>({
   publishableKey:publishableKeyFromHost(getClerkProxyHost(req)??'',process.env.CLERK_PUBLISHABLE_KEY),
 })));
 app.get('/api/health',(_,res)=>res.json({status:'ok',mode:'live-demonstrator',demoCatalog:'synthetic'}));
-app.get('/api/catalog',(_,res)=>res.json(catalog));
+app.get('/api/catalog',(_,res)=>res.json(withDemoPostingTimes(catalog)));
 app.use('/api',createAccountRouter({getAuth,clerkClient,pool,ensureAccount,findAccount}));
 app.use('/api',(_,res)=>res.status(404).json({error:'Unknown API endpoint'}));
 app.use((error,_req,res,_next)=>{
