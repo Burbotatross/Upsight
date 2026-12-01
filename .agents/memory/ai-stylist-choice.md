@@ -1,9 +1,9 @@
 ---
 name: Stylist AI provider choice
-description: User-approved provider direction and demo safety boundaries for the outfit feature.
+description: User-approved free-tier provider direction and data boundaries for Stylist.
 ---
-Use Replit-managed AI for Upsight's Stylist, rather than a separately connected xAI account.
+Use Groq's free API tier for Upsight's Stylist. The user prefers a no-cost provider trial over Replit-managed AI credits; Gemini's free API was unavailable due to sustained high-demand responses.
 
-**Why:** The user explicitly selected “Use Replit AI” after being told its usage is billed against Replit credits. Their request is for genuine AI-generated outfits grounded in the daily drop, not canned demo outfits.
+**Why:** The user chose to try another free API after Gemini's free API could not generate responses. They want genuine outfits from the daily drop, not canned output.
 
-**How to apply:** Provision the supported managed integration before enabling real calls; an installed SDK alone is not an enabled connection. If managed provisioning is unavailable, report the blocker plainly rather than inventing credentials, adding another provider, or claiming live generation works.
+**How to apply:** Keep API keys in Replit Secrets, never send identifying profile data, and do not move to a paid tier or buy credits without approval. If the free endpoint is unavailable or rate-limited, report the blocker rather than claiming generation works.
