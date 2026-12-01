@@ -33,12 +33,17 @@ test('synthetic source posting times span 0–24h and remain stable within the d
   assert.ok(new Set(first.map(p=>p.sourcePostedAt)).size>100);
 });
 
-test('AI output cannot invent item references or repeat an item within an outfit',()=>{
-  const valid={outfits:[{title:'A simple look',explanation:'The navy and cream pieces complement each other.',productIds:['demo-1','demo-2']}]};
-  assert.equal(validateOutfits(valid,catalog).length,1);
-  for(const ids of [['demo-1','fake'],['demo-1','demo-1'],['demo-1']])
-    assert.throws(()=>validateOutfits({outfits:[{...valid.outfits[0],productIds:ids}]},catalog));
-  assert.throws(()=>validateOutfits({outfits:[]},catalog));
+test('AI output must contain three distinct outfits using only valid item references',()=>{
+  const valid={outfits:Array.from({length:3},(_,index)=>({
+    title:`Look ${index+1}`,explanation:'A coordinated look from the daily drop.',
+    productIds:catalog.slice(index*2,index*2+2).map(product=>product.id),
+  }))};
+  assert.equal(validateOutfits(valid,catalog).length,3);
+  assert.throws(()=>validateOutfits({outfits:valid.outfits.slice(0,2)},catalog));
+  assert.throws(()=>validateOutfits({outfits:[...valid.outfits,valid.outfits[0]]},catalog));
+  assert.throws(()=>validateOutfits({outfits:[valid.outfits[0],valid.outfits[0],valid.outfits[2]]},catalog),/duplicate outfits/);
+  for(const ids of [[catalog[0].id,'fake'],[catalog[0].id,catalog[0].id],[catalog[0].id]])
+    assert.throws(()=>validateOutfits({outfits:valid.outfits.map((outfit,index)=>index===0?{...outfit,productIds:ids}:outfit)},catalog));
 });
 
 test('Stylist rejects Free accounts before accessing storage or AI',async()=>{
@@ -80,7 +85,10 @@ test('development seller favourites, posting snapshots, and Premium AI remain pr
   let configured=true,invalidOutput=false;
   const stylist=createStylistService({pool:testPool,clock:()=>now,isConfigured:()=>configured,generate:async products=>{
     generations++;
-    return {outfits:[{title:'Daily outfit',explanation:'A coordinated demo look.',productIds:invalidOutput?['fake','demo-1']:products.slice(0,2).map(p=>p.id)}]};
+    return {outfits:Array.from({length:3},(_,index)=>({
+      title:`Daily outfit ${index+1}`,explanation:'A coordinated demo look.',
+      productIds:invalidOutput&&index===0?['fake',products[1].id]:products.slice(index*2,index*2+2).map(p=>p.id),
+    }))};
   }});
   const clerkClient={users:{getUser:async()=>({primaryEmailAddressId:'email',emailAddresses:[{id:'email',emailAddress:'test@example.test',verification:{status:'verified'}}]}),deleteUser:async()=>{}}};
   const app=express();app.use(express.json());
@@ -127,7 +135,7 @@ test('development seller favourites, posting snapshots, and Premium AI remain pr
     assert.equal((await call(a,'/stylist')).data.outfits.length,0);
     assert.equal(generations,0);
     const [one,two]=await Promise.all([stylist.generate(account),stylist.generate(account)]);
-    assert.deepEqual(one.outfits,two.outfits);assert.equal(generations,1);
+    assert.deepEqual(one.outfits,two.outfits);assert.equal(one.outfits.length,3);assert.equal(generations,1);
     assert.equal((await stylist.read(account)).cached,true);
     await stylist.generate(account);assert.equal(generations,1);
     // Preference change invalidates cached outfits, but cannot bypass cooldown or daily cap.
@@ -139,8 +147,9 @@ test('development seller favourites, posting snapshots, and Premium AI remain pr
     invalidOutput=true;
     await assert.rejects(stylist.generate(account),/outside your drop/);
     account.profile={...account.profile,colors:['Cream']};now+=61_000;
-    await assert.rejects(stylist.generate(account),error=>error.status===429);
+    await assert.rejects(stylist.generate(account),error=>error.status===429&&error.message==='Today’s 3 outfit generations have been used. Your next 3 will be available at midnight.');
     assert.equal((await stylist.read(account)).canGenerate,false);
+    assert.equal((await stylist.read(account)).allowanceMessage,'Today’s 3 outfit generations have been used. Your next 3 will be available at midnight.');
     await pool.query(`UPDATE upsight_accounts SET membership='Free' WHERE user_id=$1`,[a]);
     assert.equal((await call(a,'/stylist')).status,403);
     assert.equal((await call(a,'/stylist/generate','POST',{})).status,403);

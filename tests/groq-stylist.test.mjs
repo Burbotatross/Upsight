@@ -2,12 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createGroqGenerator} from '../server/stylist-service.mjs';
 
-const products=[{
-  id:'find-1',title:'Navy wool coat',category:'Outerwear',color:'Navy',style:'Casual',price:80,
-  sourceUrl:'https://example.test/not-sent',
-}];
+const products=Array.from({length:6},(_,index)=>({
+  id:`find-${index+1}`,title:`Synthetic demo piece ${index+1}`,category:index%2?'Tops':'Outerwear',
+  color:index%2?'Cream':'Navy',style:'Casual',price:35+index,
+  ...(index===0?{sourceUrl:'https://example.test/not-sent'}:{}),
+}));
 const preferences={styles:['Casual'],colors:['Navy'],categories:['Outerwear'],audiences:['womens'],maxBudget:150};
-const generated={outfits:[{title:'Layered look',explanation:'A warm navy layer.',productIds:['find-1','find-2']}]};
+const generated={outfits:[
+  {title:'Layered look',explanation:'A warm navy layer.',productIds:['find-1','find-2']},
+  {title:'Soft contrast',explanation:'Cream and navy balance each other.',productIds:['find-3','find-4']},
+  {title:'Casual variation',explanation:'A relaxed mix from the daily drop.',productIds:['find-5','find-6']},
+]};
 
 test('Groq Stylist sends only curated product and preference fields using a server-side key',async()=>{
   let request;
@@ -22,13 +27,14 @@ test('Groq Stylist sends only curated product and preference fields using a serv
   });
 
   assert.deepEqual(await generate(products,preferences),generated);
+  assert.equal(generated.outfits.length,3);
   assert.equal(request.url,'https://api.groq.com/openai/v1/chat/completions');
   assert.equal(request.options.headers.Authorization,'Bearer test-secret');
   const body=JSON.parse(request.options.body);
   assert.equal(body.model,'openai/gpt-oss-20b');
   assert.deepEqual(JSON.parse(body.messages[1].content),{
     preferences,
-    products:[{id:'find-1',title:'Navy wool coat',category:'Outerwear',color:'Navy',style:'Casual',price:80}],
+    products:products.map(({id,title,category,color,style,price})=>({id,title,category,color,style,price})),
   });
   assert.equal(body.response_format.type,'json_object');
   assert.doesNotMatch(body.messages[1].content,/sourceUrl|example\.test|test-secret/);
