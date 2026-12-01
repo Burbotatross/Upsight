@@ -34,11 +34,20 @@ test('synthetic source posting times span 0–24h and remain stable within the d
 });
 
 test('AI output must contain three distinct outfits using only valid item references',()=>{
+  const tops=catalog.filter(product=>['Tops','Knitwear'].includes(product.category));
+  const bottoms=catalog.filter(product=>product.category==='Bottoms');
   const valid={outfits:Array.from({length:3},(_,index)=>({
     title:`Look ${index+1}`,explanation:'A coordinated look from the daily drop.',
-    productIds:catalog.slice(index*2,index*2+2).map(product=>product.id),
+    productIds:[tops[index].id,bottoms[index].id],
   }))};
   assert.equal(validateOutfits(valid,catalog).length,3);
+  assert.throws(()=>validateOutfits({outfits:valid.outfits.map((outfit,index)=>index===0
+    ?{...outfit,productIds:[tops[0].id,catalog.find(product=>product.category==='Jackets').id]}
+    :outfit)},catalog),/top and a bottom/);
+  const knitwearLook={...valid,outfits:valid.outfits.map((outfit,index)=>index===2
+    ?{...outfit,productIds:[catalog.find(product=>product.category==='Knitwear').id,bottoms[2].id]}
+    :outfit)};
+  assert.equal(validateOutfits(knitwearLook,catalog).length,3,'Knitwear counts as a top layer');
   assert.throws(()=>validateOutfits({outfits:valid.outfits.slice(0,2)},catalog));
   assert.throws(()=>validateOutfits({outfits:[...valid.outfits,valid.outfits[0]]},catalog));
   assert.throws(()=>validateOutfits({outfits:[valid.outfits[0],valid.outfits[0],valid.outfits[2]]},catalog),/duplicate outfits/);
@@ -85,9 +94,11 @@ test('development seller favourites, posting snapshots, and Premium AI remain pr
   let configured=true,invalidOutput=false;
   const stylist=createStylistService({pool:testPool,clock:()=>now,isConfigured:()=>configured,generate:async products=>{
     generations++;
+    const tops=products.filter(product=>['Tops','Knitwear'].includes(product.category));
+    const bottoms=products.filter(product=>product.category==='Bottoms');
     return {outfits:Array.from({length:3},(_,index)=>({
       title:`Daily outfit ${index+1}`,explanation:'A coordinated demo look.',
-      productIds:invalidOutput&&index===0?['fake',products[1].id]:products.slice(index*2,index*2+2).map(p=>p.id),
+      productIds:invalidOutput&&index===0?['fake',bottoms[index].id]:[tops[index%tops.length].id,bottoms[index%bottoms.length].id],
     }))};
   }});
   const clerkClient={users:{getUser:async()=>({primaryEmailAddressId:'email',emailAddresses:[{id:'email',emailAddress:'test@example.test',verification:{status:'verified'}}]}),deleteUser:async()=>{}}};

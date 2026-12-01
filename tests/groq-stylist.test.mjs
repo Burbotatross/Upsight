@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createGroqGenerator} from '../server/stylist-service.mjs';
+import {createGroqGenerator,validateOutfits} from '../server/stylist-service.mjs';
 
+const categories=['Tops','Bottoms','Tops','Bottoms','Knitwear','Bottoms'];
 const products=Array.from({length:6},(_,index)=>({
-  id:`find-${index+1}`,title:`Synthetic demo piece ${index+1}`,category:index%2?'Tops':'Outerwear',
+  id:`find-${index+1}`,title:`Synthetic demo piece ${index+1}`,category:categories[index],
   color:index%2?'Cream':'Navy',style:'Casual',price:35+index,
   ...(index===0?{sourceUrl:'https://example.test/not-sent'}:{}),
 }));
@@ -26,7 +27,9 @@ test('Groq Stylist sends only curated product and preference fields using a serv
     },
   });
 
-  assert.deepEqual(await generate(products,preferences),generated);
+  const response=await generate(products,preferences);
+  assert.deepEqual(response,generated);
+  assert.deepEqual(validateOutfits(response,products),generated.outfits);
   assert.equal(generated.outfits.length,3);
   assert.equal(request.url,'https://api.groq.com/openai/v1/chat/completions');
   assert.equal(request.options.headers.Authorization,'Bearer test-secret');
@@ -37,6 +40,7 @@ test('Groq Stylist sends only curated product and preference fields using a serv
     products:products.map(({id,title,category,color,style,price})=>({id,title,category,color,style,price})),
   });
   assert.equal(body.response_format.type,'json_object');
+  assert.match(body.messages[0].content,/at least one product categorized Tops or Knitwear and at least one categorized Bottoms/);
   assert.doesNotMatch(body.messages[1].content,/sourceUrl|example\.test|test-secret/);
 });
 
