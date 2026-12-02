@@ -38,6 +38,7 @@ h2,h3{letter-spacing:-.35px}
 .secondary{background:transparent;color:var(--deep);border:1px solid #b8c8ba;border-radius:7px;padding:11px 15px;font-weight:600}
 .danger{background:#fff7f3;color:#954d3d;border-color:#dcbdb1}
 .filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:24px 0}
+.discovery-edit-preferences{margin:22px 0 -12px}
 .filters input{flex:1;min-width:180px}
 input,select,textarea{background:var(--surface);color:var(--ink);border:1px solid #cbd1c8;border-radius:7px;padding:11px;min-width:0}
 .chips{display:flex;flex-wrap:wrap;gap:7px}
