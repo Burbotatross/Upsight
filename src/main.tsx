@@ -889,7 +889,10 @@ function Portal() {
       <h1>{page === "Discover" ? "Discover your next find." : page === "Favourites" ? "Your favourites." : page === "Browse catalog" ? "Explore fashion finds." : "Make it yours."}</h1>
       <p className="subtitle">{page === "Discover" ? "A curation of new finds in unique places. Cultured to your taste." : page === "Favourites" ? "Your favourite sellers and finds, saved to your account." : "Review your current live edit alongside a separate fictional demo catalog."}</p>
       {page === "Discover" && limitations.length > 0 && <div className="notice"><strong>About this demo</strong><ul>{limitations.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul></div>}
-       {page === "Discover" && <div className="live-status"><AlbertaDropTimer /></div>}
+        {page === "Discover" && <div className="discover-toolbar">
+          <div className="discovery-edit-preferences"><button className="primary" type="button" onClick={() => choose("/profile")}>Edit Shopping Preferences</button></div>
+          <div className="live-status"><AlbertaDropTimer /></div>
+        </div>}
        {(page === "Browse catalog" || page === "Favourites") && catalogError && <p className="error-box" role="alert">{catalogError} <button className="inline-link" onClick={refreshFeed}>Retry demo catalog</button></p>}
       {feedError && <p className="error-box" role="alert">{feedError} <button className="inline-link" onClick={loadDiscover}>Reload saved selection</button></p>}
       {page === "Favourites" && <section className="favourite-sellers-section" aria-labelledby="favourite-sellers-heading">
@@ -899,7 +902,6 @@ function Portal() {
           : <p className="section-note">Tap the heart beside a seller’s name to keep them here.</p>}
         <h2 className="favourite-items-heading">Favourite items</h2>
       </section>}
-      {page === "Discover" && <div className="discovery-edit-preferences"><button className="primary" type="button" onClick={() => choose("/profile")}>Edit Shopping Preferences</button></div>}
       {(page === "Discover" || page === "Browse catalog" || page === "Favourites") && <div className="filters">
         <input aria-label="Search products" placeholder="Search products or styles…" value={search} onChange={e => setSearch(e.target.value)} />
         <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>{["All", ...categories].map(value => <option key={value}>{value}</option>)}</select>

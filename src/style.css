@@ -38,7 +38,8 @@ h2,h3{letter-spacing:-.35px}
 .secondary{background:transparent;color:var(--deep);border:1px solid #b8c8ba;border-radius:7px;padding:11px 15px;font-weight:600}
 .danger{background:#fff7f3;color:#954d3d;border-color:#dcbdb1}
 .filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:24px 0}
-.discovery-edit-preferences{margin:22px 0 -12px}
+.discover-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:18px 0 0}
+.discovery-edit-preferences{margin:0}
 .filters input{flex:1;min-width:180px}
 input,select,textarea{background:var(--surface);color:var(--ink);border:1px solid #cbd1c8;border-radius:7px;padding:11px;min-width:0}
 .chips{display:flex;flex-wrap:wrap;gap:7px}
@@ -148,7 +149,7 @@ article{background:var(--surface);border:1px solid #e1e2da;border-radius:12px;ov
 @media(max-width:500px){.landing-nav{padding:14px 16px}.landing-links{gap:0}.landing-links .text-link{padding:9px}.hero h1{font-size:52px;letter-spacing:-2px}.hero{padding-left:20px;padding-right:20px}.landing-footer{gap:8px;flex-wrap:wrap}.review-grid{grid-template-columns:1fr}.step-actions{align-items:stretch}.step-actions>div{flex:1;justify-content:flex-end}.step-actions button{font-size:13px;padding:10px 12px}.summary{padding:16px}.products{grid-template-columns:1fr}.auth-main{padding:20px 12px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
-.live-status{display:flex;width:max-content;max-width:100%;margin:18px 0 0 auto;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap;padding:11px 14px;border-left:3px solid #66816b;background:#edf2e9;color:#52675a;font-size:12px}
+.live-status{display:flex;width:max-content;max-width:100%;margin:0 0 0 auto;justify-content:flex-end;align-items:center;gap:12px;flex-wrap:wrap;padding:11px 14px;border-left:3px solid #66816b;background:#edf2e9;color:#52675a;font-size:12px}
 .drop-timer{display:flex;align-items:center;justify-content:flex-end;gap:12px;font-size:12px}
 .drop-timer time{font-variant-numeric:tabular-nums;font-weight:700;letter-spacing:.06em;color:#18382e;min-width:68px;text-align:right}
 .discovery-sections{display:grid;gap:38px;margin-top:24px}
