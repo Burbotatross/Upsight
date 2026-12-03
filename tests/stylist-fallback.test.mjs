@@ -54,6 +54,10 @@ test('compiled ready-made outfits cover the training catalog and prefer high-ran
   const products=catalog.map(product=>({...product,score:[preferredTop.id,preferredBottom.id].includes(product.id)?1000:1}));
   const outfits=selectReadyMadeOutfits(products);
   assert.equal(outfits.length,3);
+  assert.equal(new Set(outfits.map(outfit=>{
+    const items=outfit.productIds.map(id=>products.find(product=>product.id===id));
+    return `${items.find(product=>['Tops','Knitwear'].includes(product.category)).id}|${items.find(product=>product.category==='Bottoms').id}`;
+  })).size,3);
   assert.ok(outfits[0].productIds.includes(preferredTop.id));
   assert.ok(outfits[0].productIds.includes(preferredBottom.id));
   assert.deepEqual(validateOutfits({outfits},products),outfits);

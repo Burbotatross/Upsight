@@ -51,6 +51,10 @@ test('AI output must contain three distinct outfits using only valid item refere
   assert.throws(()=>validateOutfits({outfits:valid.outfits.slice(0,2)},catalog));
   assert.throws(()=>validateOutfits({outfits:[...valid.outfits,valid.outfits[0]]},catalog));
   assert.throws(()=>validateOutfits({outfits:[valid.outfits[0],valid.outfits[0],valid.outfits[2]]},catalog),/duplicate outfits/);
+  const repeatedPair={...valid,outfits:[valid.outfits[0],{
+    ...valid.outfits[1],productIds:[tops[0].id,bottoms[0].id,catalog.find(product=>product.category==='Jackets').id],
+  },valid.outfits[2]]};
+  assert.throws(()=>validateOutfits(repeatedPair,catalog),/duplicate outfits/);
   for(const ids of [[catalog[0].id,'fake'],[catalog[0].id,catalog[0].id],[catalog[0].id]])
     assert.throws(()=>validateOutfits({outfits:valid.outfits.map((outfit,index)=>index===0?{...outfit,productIds:ids}:outfit)},catalog));
 });
