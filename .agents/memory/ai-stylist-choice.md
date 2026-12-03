@@ -6,4 +6,4 @@ Use Groq's free API tier for Upsight's Stylist. The user prefers a no-cost provi
 
 **Why:** The user chose to try another free API after Gemini's free API could not generate responses. They want genuine outfits from the daily drop, not canned output.
 
-**How to apply:** Keep API keys in Replit Secrets, never send identifying profile data, and do not move to a paid tier or buy credits without approval. If the free endpoint is unavailable or rate-limited, report the blocker rather than claiming generation works.
+**How to apply:** Keep API keys in Replit Secrets, never send identifying profile data, and do not move to a paid tier or buy credits without approval. If Groq is unavailable, use profile-ranked ready-made combinations from the current drop and clearly label them as ready-made rather than AI-generated.

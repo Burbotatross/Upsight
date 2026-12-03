@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {z} from 'zod';
+import {catalog} from './catalog.mjs';
 import {rank} from './ranking.mjs';
 import {profileDefaults,recommendationProfile} from './profile.mjs';
 import {accountTrialCatalog,trialDay} from './trial-service.mjs';
@@ -7,7 +8,7 @@ import {accountTrialCatalog,trialDay} from './trial-service.mjs';
 const fail=(message,status=503)=>Object.assign(new Error(message),{status});
 const isTop=product=>['tops','knitwear'].includes(String(product?.category||'').toLowerCase());
 const isBottom=product=>String(product?.category||'').toLowerCase()==='bottoms';
-const hasCompleteLookPieces=products=>products.some(isTop)&&products.some(isBottom);
+const extraCategories=['Jackets','Footwear','Accessories'];
 const outputSchema=z.object({outfits:z.array(z.object({
   title:z.string().trim().min(1).max(100),
   explanation:z.string().trim().min(1).max(700),
@@ -30,6 +31,57 @@ export function validateOutfits(output,products) {
   return parsed.outfits;
 }
 
+export function compileReadyMadeOutfits(products=catalog) {
+  const tops=products.filter(isTop),bottoms=products.filter(isBottom);
+  const extras=new Map(extraCategories.map(category=>[category,products.filter(product=>product.category===category)]));
+  const combinations=[];
+  let pairIndex=0;
+  const add=(top,bottom,extra=null)=>{
+    const productIds=[top.id,bottom.id,...(extra?[extra.id]:[])];
+    combinations.push({
+      title:extra?`${top.color} + ${bottom.color} look`:`${top.color} + ${bottom.color} pairing`,
+      explanation:`${top.title} with ${bottom.title}${extra?` and ${extra.title}`:''}.`,
+      productIds,
+      coreKey:`${top.id}|${bottom.id}`,
+    });
+  };
+  for(const top of tops)for(const bottom of bottoms) {
+    add(top,bottom);
+    for(const [extraIndex,category] of extraCategories.entries()) {
+      const options=extras.get(category)||[];
+      if(options.length)add(top,bottom,options[(pairIndex+extraIndex*7)%options.length]);
+    }
+    pairIndex++;
+  }
+  return combinations;
+}
+
+export const readyMadeOutfitPool=compileReadyMadeOutfits();
+
+export function selectReadyMadeOutfits(products) {
+  const available=new Map(products.map(product=>[product.id,product]));
+  const ranked=[];
+  for(const outfit of readyMadeOutfitPool) {
+    const items=outfit.productIds.map(id=>available.get(id));
+    if(items.some(item=>!item))continue;
+    const top=items.find(isTop),bottom=items.find(isBottom);
+    if(!top||!bottom)continue;
+    const score=items.reduce((total,item)=>total+(Number(item.score)||0),0)
+      +(top.style&&top.style===bottom.style?18:0)
+      +(top.color&&top.color===bottom.color?2:0);
+    ranked.push({...outfit,score});
+  }
+  ranked.sort((a,b)=>b.score-a.score||a.coreKey.localeCompare(b.coreKey)||a.productIds.join('|').localeCompare(b.productIds.join('|')));
+  const selected=[],usedCores=new Set();
+  for(const outfit of ranked) {
+    if(usedCores.has(outfit.coreKey))continue;
+    selected.push({title:outfit.title,explanation:outfit.explanation,productIds:outfit.productIds});
+    usedCores.add(outfit.coreKey);
+    if(selected.length===3)break;
+  }
+  return selected;
+}
+
 export function createStylistService({pool,clock=()=>Date.now(),getCatalog=accountTrialCatalog,generate=generateWithGroq,
   isConfigured=()=>!!process.env.GROQ_API_KEY}) {
   const pending=new Map();
@@ -38,12 +90,13 @@ export function createStylistService({pool,clock=()=>Date.now(),getCatalog=accou
     if(!account.onboarding_complete||!account.consent_at)throw fail('Confirm your shopping profile first.',403);
     const profile={...profileDefaults,...account.profile};
     const products=rank(await getCatalog(pool,account,clock()),{...recommendationProfile(profile,'Premium'),productTypes:['secondhand']},account.feedback);
+    const readyMadeOutfits=selectReadyMadeOutfits(products);
     // No name, city, email, coordinates or free-text profile fields are sent to AI.
     const preferences={styles:profile.styles,colors:profile.colors,categories:profile.categories,audiences:profile.audiences,maxBudget:profile.maxBudget};
     const day=trialDay(clock());
-    const key=createHash('sha256').update(JSON.stringify({contractVersion:3,day,preferences,
+    const key=createHash('sha256').update(JSON.stringify({contractVersion:4,day,preferences,
       products:products.map(p=>[p.id,p.price,p.color,p.category])})).digest('hex');
-    return {products,preferences,key,day};
+    return {products,preferences,key,day,readyMadeOutfits};
   }
   async function status(account,ctx) {
     const row=(await pool.query('SELECT * FROM upsight_stylist WHERE user_id=$1',[account.user_id])).rows[0];
@@ -51,15 +104,19 @@ export function createStylistService({pool,clock=()=>Date.now(),getCatalog=accou
     const used=row?.request_day===ctx.day?row.daily_requests:0;
     const cached=!!(row?.cache_key===ctx.key&&row.generated_at);
     const configured=isConfigured();
-    const canGenerate=configured&&hasCompleteLookPieces(ctx.products)&&used<3&&Number(budget?.requests||0)<50&&
+    const canGenerate=ctx.readyMadeOutfits.length===3&&used<3&&Number(budget?.requests||0)<50&&
       (!row?.last_request_at||clock()-new Date(row.last_request_at).getTime()>=60_000);
-    const allowanceMessage=!configured
-      ? 'Groq is not connected yet. Add the API key in Replit Secrets to generate outfits.'
-      : !hasCompleteLookPieces(ctx.products)?'Your daily drop needs at least one matching top and bottom to generate outfits.'
-        : Number(budget?.requests||0)>=50?'The demo AI allowance has been reached. No automatic top-ups will occur.'
-          :used>=3?'Today’s 3 outfit generations have been used. Your next 3 will be available at midnight.'
-            :!canGenerate?'Please wait one minute between outfit generations.':'Up to 3 generations per day. Existing outfits are free to reopen.';
-    return {outfits:cached?row.outfits:[],generatedAt:cached?new Date(row.generated_at).toISOString():null,cached,canGenerate,allowanceMessage};
+    const allowanceMessage=ctx.readyMadeOutfits.length<3
+      ? 'Today’s drop needs three distinct combinations with a top and bottom.'
+      : Number(budget?.requests||0)>=50?'The demo outfit allowance has been reached. No automatic top-ups will occur.'
+        :used>=3?'Today’s 3 outfit generations have been used. Your next 3 will be available at midnight.'
+          :row?.last_request_at&&clock()-new Date(row.last_request_at).getTime()<60_000?'Please wait one minute between outfit generations.'
+          :!configured?'Ready-made outfit suggestions are available for this drop.'
+              :'Up to 3 generations per day. Existing outfits are free to reopen.';
+    const storedOutfits=cached?row.outfits||[]:[];
+    const source=cached?(storedOutfits[0]?.generationSource==='ready-made'?'ready-made':'groq'):null;
+    const outfits=storedOutfits.map(({generationSource,...outfit})=>outfit);
+    return {outfits,source,generatedAt:cached?new Date(row.generated_at).toISOString():null,cached,canGenerate,allowanceMessage};
   }
   async function read(account) {return status(account,await context(account));}
   async function reserve(account,ctx) {
@@ -86,18 +143,23 @@ export function createStylistService({pool,clock=()=>Date.now(),getCatalog=accou
     const ctx=await context(account);
     const existing=await status(account,ctx);
     if(existing.cached)return existing;
-    if(!isConfigured())throw fail(existing.allowanceMessage);
-    if(!hasCompleteLookPieces(ctx.products))throw fail(existing.allowanceMessage,422);
+    if(ctx.readyMadeOutfits.length<3)throw fail(existing.allowanceMessage,422);
     await reserve(account,ctx);
-    let outfits;
-    try {outfits=validateOutfits(await generate(ctx.products,ctx.preferences),ctx.products);}
-    catch(error) {
-      if(error.status===503)throw error;
-      throw fail('The AI Stylist could not produce three valid outfits. Your saved finds are unchanged. Please retry later.');
+    let outfits,source='groq';
+    if(!isConfigured()) {
+      outfits=ctx.readyMadeOutfits;
+      source='ready-made';
+    } else {
+      try {outfits=validateOutfits(await generate(ctx.products,ctx.preferences),ctx.products);}
+      catch {
+        outfits=ctx.readyMadeOutfits;
+        source='ready-made';
+      }
     }
+    const storedOutfits=outfits.map(outfit=>({...outfit,generationSource:source}));
     const result=await pool.query(`UPDATE upsight_stylist SET cache_key=$2,outfits=$3::jsonb,generated_at=$4
       WHERE user_id=$1 AND EXISTS(SELECT 1 FROM upsight_accounts WHERE user_id=$1 AND status='active' AND membership='Premium')
-      RETURNING generated_at`,[account.user_id,ctx.key,JSON.stringify(outfits),new Date(clock()).toISOString()]);
+      RETURNING generated_at`,[account.user_id,ctx.key,JSON.stringify(storedOutfits),new Date(clock()).toISOString()]);
     if(!result.rows[0])throw fail('Premium access changed. Please reopen Stylist.',403);
     return {...await status(account,ctx),cached:false};
   }

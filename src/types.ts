@@ -88,6 +88,7 @@ export type StylistOutfit = {
 
 export type StylistResponse = {
   outfits: StylistOutfit[];
+  source?: "groq" | "ready-made" | null;
   generatedAt: string | null;
   cached: boolean;
   canGenerate: boolean;
